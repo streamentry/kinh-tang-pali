@@ -47,12 +47,13 @@ test('reader gates summary section and preserves historical quality display', ()
 // Run the real CLI in a small isolated fixture, never against the shared translations.
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 test('record CLI appends, preserves previous entries and leaves legacy metadata intact', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'pali-assessment-'));
   const script = path.resolve('scripts/assess-quality.ts');
-  const tsx = path.resolve('node_modules/tsx/dist/loader.mjs');
+  const tsx = createRequire(import.meta.url).resolve('tsx/esm');
   try {
     for (const section of ['content/catalog/sutta', 'content/meta/sutta/mn', 'content/translation/vi/project/sutta/mn', 'source']) mkdirSync(path.join(dir, section), { recursive: true });
     for (const code of ['dn','mn','sn','an','kn']) writeFileSync(path.join(dir, `content/catalog/sutta/${code}.json`), JSON.stringify({ collection: code, texts: code === 'mn' ? [{ uid: 'mn1', order: 1 }] : [] }));

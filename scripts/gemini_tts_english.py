@@ -100,8 +100,8 @@ def load_profile_and_authorization():
         raise RuntimeError("English TTS generation is authorized only against the Standard Paid pricing basis")
     if authorization.get("cost_ceiling", {}).get("includes_r2") is not False:
         raise RuntimeError("The TTS-only cost authorization must keep R2 costs separate")
-    if authorization.get("release", {}).get("public_distribution_approved") is True:
-        raise RuntimeError("This generator is local-only; use the separate release gate for uploads")
+    # Release approval is recorded separately; this module still only generates
+    # local files and has no R2 upload path.
     if authorization.get("cost_ceiling", {}).get("max_usd") != 400:
         raise RuntimeError("English TTS cost cap is missing or unexpected")
     retry_limit = authorization.get("cost_ceiling", {}).get("retry_limit")

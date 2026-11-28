@@ -35,7 +35,7 @@
     "scope": "TTS input and audio output for this pinned candidate scope, including preview samples and retries",
     "retry_limit": 2,
     "includes_r2": false,
-    "r2_status": "not-approved",
+    "r2_status": "approved-separately-with-per-batch-estimates",
     "stop_before_request_if_estimated_total_would_exceed_cap": true,
     "prior_tts_estimated_usd": 0.053517,
     "prior_tts_provider_calls": 6,
@@ -43,10 +43,20 @@
     "retry_policy": "At most two explicit retries per chunk, only for recorded network/HTTP 5xx errors; no retry on authentication, quota, billing, or other 4xx errors. Reserve every uncertain attempt against the approved cap before retrying."
   },
   "release": {
-    "status": "pending",
-    "public_distribution_approved": false,
-    "public_r2_destination": null,
-    "uid_registration_allowlist": {}
+    "status": "approved",
+    "public_distribution_approved": true,
+    "approved_at": "2026-11-29",
+    "destination": {
+      "bucket": "kinh-tang-pali-audio",
+      "bucket_id": "8fa53f5182904685bd0c13d6c894a0e9",
+      "public_base_url": "https://pub-8fa53f5182904685bd0c13d6c894a0e9.r2.dev",
+      "key_prefix": "en/"
+    },
+    "uid_registration_allowlist_reference": "source/english-audio-approvals.json",
+    "release_batch_uid_count": 50,
+    "merge_without_waiting_for_green_ci": true,
+    "r2_costs_separate_from_tts_cap": true,
+    "r2_numeric_cap_usd": null
   },
   "review_status": "pending",
   "asr_enabled": false,

@@ -10,7 +10,8 @@ export const ENGLISH_AUDIO_APPROVAL_KEYS = [
 export type EnglishAudioApprovalKey = (typeof ENGLISH_AUDIO_APPROVAL_KEYS)[number];
 interface ApprovalReference { status: 'pending' | 'approved'; reference: string | null; }
 interface SourceRightsApproval extends ApprovalReference {
-  basis: 'written-permission' | 'editor-legal-decision' | null;
+  basis: 'written-permission' | 'editor-legal-decision' | 'editor-risk-decision' | null;
+  legal_clearance_claim: boolean;
   ai_derived_tts_allowed: boolean | null;
   public_audio_distribution_allowed: boolean | null;
   source_scope_reference: string | null;
@@ -59,9 +60,12 @@ export function englishAudioR2ObjectKey(
 }
 
 export interface EnglishAudioApprovalManifest {
-  schema_version: 2;
+  schema_version: 3;
   release_status: 'pending' | 'approved';
   source_commit: string;
+  source_map_sha256: string;
+  uid_source_hash_map_sha256: string;
+  candidate_uid_set_sha256: string;
   /** Exact per-UID resolved English identities authorized by the recorded decisions. */
   authorized_uid_source_sha256: Record<string, string>;
   profile: { status: 'pending' | 'approved'; id: string | null; sha256: string | null };
@@ -80,6 +84,12 @@ export interface EnglishAudioApprovalManifest {
       bucket: string | null;
       public_base_url: string | null;
       key_prefix: string | null;
+      r2_cost_approval: ApprovalReference & {
+        basis: 'standard-cloudflare-r2-rates' | null;
+        separate_from_tts_cap: boolean;
+        numeric_cap_usd: number | null;
+        estimate_each_batch_before_upload: boolean;
+      };
     };
   };
 }
@@ -130,7 +140,7 @@ export function englishAudioAuthorizationIssues(
   if (projectRightsIssue) issues.push(projectRightsIssue);
   if (!isRecord(manifest)) return [...issues, 'English audio approval manifest is missing or malformed'];
   const candidate = manifest as Partial<EnglishAudioApprovalManifest>;
-  if (candidate.schema_version !== 2) issues.push('English audio approval manifest schema is unsupported');
+  if (candidate.schema_version !== 3) issues.push('English audio approval manifest schema is unsupported');
   if (candidate.release_status !== 'approved') issues.push('English audio release approvals are pending');
   if (candidate.source_commit !== source.source_commit) issues.push('approval manifest source commit is stale');
 
@@ -163,7 +173,8 @@ export function englishAudioAuthorizationIssues(
     if (source.source_segment_counts['english-sujato'] > 0) {
       const rights = candidate.approvals.source_rights;
       if (!isRecord(rights)
-        || !['written-permission', 'editor-legal-decision'].includes(rights.basis as string)
+        || !['written-permission', 'editor-legal-decision', 'editor-risk-decision'].includes(rights.basis as string)
+        || rights.legal_clearance_claim !== false
         || rights.ai_derived_tts_allowed !== true
         || rights.public_audio_distribution_allowed !== true
         || typeof rights.source_scope_reference !== 'string' || !rights.source_scope_reference.trim()) {
@@ -179,11 +190,11 @@ export function englishAudioAuthorizationIssues(
     }
 
     const budget = candidate.approvals.cost_ceiling;
-    if (!isRecord(budget) || typeof budget.max_usd !== 'number' || !Number.isFinite(budget.max_usd) || budget.max_usd <= 0
-      || typeof budget.retry_limit !== 'number' || !Number.isInteger(budget.retry_limit) || budget.retry_limit < 0
-      || budget.includes_r2_operations !== true
-      || budget.includes_r2_storage_and_egress !== true) {
-      issues.push('Approved total cost ceiling, retry allowance, or R2 operation/storage/egress coverage is missing');
+    if (!isRecord(budget) || budget.max_usd !== 400
+      || typeof budget.retry_limit !== 'number' || !Number.isInteger(budget.retry_limit) || budget.retry_limit < 0 || budget.retry_limit > 2
+      || budget.includes_r2_operations !== false
+      || budget.includes_r2_storage_and_egress !== false) {
+      issues.push('Approved TTS-only cost ceiling or retry allowance is missing, or the TTS cap incorrectly includes R2');
     }
 
     const sample = candidate.approvals.voice_sample;
@@ -199,6 +210,15 @@ export function englishAudioAuthorizationIssues(
       || typeof distribution.public_base_url !== 'string' || !isPublicHttpsBase(distribution.public_base_url)
       || distribution.key_prefix !== 'en/') {
       issues.push('Approved public R2 destination, HTTPS base URL, bucket, or English key prefix is missing');
+    }
+    const r2Cost = isRecord(distribution) ? distribution.r2_cost_approval : null;
+    if (!isRecord(r2Cost) || r2Cost.status !== 'approved'
+      || typeof r2Cost.reference !== 'string' || !r2Cost.reference.trim()
+      || r2Cost.basis !== 'standard-cloudflare-r2-rates'
+      || r2Cost.separate_from_tts_cap !== true
+      || r2Cost.numeric_cap_usd !== null
+      || r2Cost.estimate_each_batch_before_upload !== true) {
+      issues.push('Separate R2 cost approval and per-batch estimate are missing; R2 charges must remain outside the TTS cap');
     }
   }
   return [...new Set(issues)];
