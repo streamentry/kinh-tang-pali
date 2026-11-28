@@ -105,8 +105,8 @@ def load_profile_and_authorization():
     if authorization.get("cost_ceiling", {}).get("max_usd") != 400:
         raise RuntimeError("English TTS cost cap is missing or unexpected")
     retry_limit = authorization.get("cost_ceiling", {}).get("retry_limit")
-    if not isinstance(retry_limit, int) or retry_limit < 0 or retry_limit > 1:
-        raise RuntimeError("English TTS retry limit must be between zero and one")
+    if not isinstance(retry_limit, int) or retry_limit < 0 or retry_limit > 2:
+        raise RuntimeError("English TTS retry limit must be between zero and two")
     return profile, authorization, profile_sha256
 
 
@@ -246,7 +246,7 @@ def pending_recovery(state, profile, planned, collection, uid, folder, source_sh
                 or pending.get("retry_count", 0) >= retry_limit):
             raise RuntimeError("TTS outcome is uncertain and no verified WAV exists; refusing a retry")
         # Assume the failed request may have been billed. Reserve its maximum
-        # estimated cost before allowing the single explicitly authorized retry.
+        # estimated cost before allowing the explicitly authorized retry.
         attempt_number = pending.get("attempt_number", 1)
         accounted = pending.setdefault("accounted_attempts", [])
         if attempt_number not in accounted:
@@ -260,7 +260,7 @@ def pending_recovery(state, profile, planned, collection, uid, folder, source_sh
         state["last_error_type"] = None
         state["retry_authorized_at"] = datetime.now(timezone.utc).isoformat()
         save_state(state)
-        print(f"One bounded retry authorized for {uid} chunk {index + 1}; prior request cost reserved", flush=True)
+        print(f"Bounded retry {pending.get('retry_count', 0) + 1}/{retry_limit} authorized for {uid} chunk {index + 1}; prior request cost reserved", flush=True)
         return
     info = wav_info(wav_path, profile)
     record = pending.get("wav_sha256")
