@@ -16,6 +16,9 @@ import { manifestCommit } from '../src/lib/canon/manifest';
 import { englishAudioSource } from '../src/lib/canon/english-audio';
 import { englishAudioApprovalScopeIssues, englishAudioAuthorizationIssues, loadEnglishAudioApprovalManifest } from '../src/lib/canon/english-audio-authorization';
 
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value)
+  && typeof value === 'object' && !Array.isArray(value);
+
 const args = process.argv.slice(2);
 const usage = 'Usage: node --import tsx scripts/audio-english-authorization-check.ts --preflight <file> --output <file> [--project-only] [--report-only]';
 let preflightPath: string | undefined;
@@ -113,6 +116,32 @@ if (new Set(reportedUids).size !== reportedUids.length || reportedUids.length !=
 }
 if (preflight.candidate_uids.length !== preflight.totals.candidates) throw new Error('Preflight candidate count does not match its UID list.');
 
+const sourceMapPath = path.join(process.cwd(), 'docs/audio-english-source-rights-map-20261127.json');
+const sourceMapBytes = readFileSync(sourceMapPath);
+const sourceMap = JSON.parse(sourceMapBytes.toString('utf8')) as {
+  source_commit: string;
+  uid_source_map: Array<{ uid: string; source_sha256: string }>;
+};
+const sourceMapSha256 = createHash('sha256').update(sourceMapBytes).digest('hex');
+if (sourceMap.source_commit !== lock.commit || !Array.isArray(sourceMap.uid_source_map)) {
+  throw new Error('Pinned English source map is malformed or on a different source commit.');
+}
+const sourceMapPairs = sourceMap.uid_source_map
+  .map(({ uid, source_sha256 }) => [uid, source_sha256] as [string, string])
+  .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+const sourceMapUids = sourceMapPairs.map(([uid]) => uid);
+const sourceMapUidSet = new Set(sourceMapUids);
+if (sourceMapPairs.length !== preflight.candidate_uids.length
+  || sourceMapUidSet.size !== sourceMapUids.length
+  || preflight.candidate_uids.some((uid) => !sourceMapUidSet.has(uid))) {
+  throw new Error('Pinned source map UID set does not equal the fresh preflight candidate set.');
+}
+const compactHash = (value: unknown) => createHash('sha256')
+  .update(JSON.stringify(value), 'utf8').digest('hex');
+const expectedUidSourceHashMapSha256 = compactHash(sourceMapPairs);
+const expectedCandidateUidSetSha256 = createHash('sha256')
+  .update(sourceMapUids.join('\n'), 'utf8').digest('hex');
+
 const approvalManifest = loadEnglishAudioApprovalManifest(process.cwd());
 const manifestPath = path.join(process.cwd(), 'source/english-audio-approvals.json');
 const manifestSha256 = existsSync(manifestPath)
@@ -120,6 +149,7 @@ const manifestSha256 = existsSync(manifestPath)
 const profile = approvalManifest && typeof approvalManifest === 'object'
   ? (approvalManifest as { profile?: { id?: unknown; sha256?: unknown } }).profile ?? null : null;
 const records: Array<Record<string, unknown>> = [];
+const actualSourcePairs: Array<[string, string]> = [];
 const blockerCounts = new Map<string, number>();
 const currentCandidates = new Set(preflight.candidate_uids);
 for (const candidate of preflight.candidate_uids) {
@@ -132,6 +162,7 @@ for (const candidate of preflight.candidate_uids) {
   if (document.commit !== lock.commit) throw new Error(`${candidate}: composed document is on a different source commit.`);
   const project = resolveLayer('english-project', collection, uid, { catalog });
   const source = englishAudioSource(document, project?.status ?? null);
+  if (source.source_sha256) actualSourcePairs.push([candidate, source.source_sha256]);
   if (projectOnly && (source.source_segment_counts['english-sujato'] > 0
     || source.source_segment_counts['english-project'] === 0)) continue;
   const profileIdentity = {
@@ -164,6 +195,28 @@ const authorizationScopeIssues = englishAudioApprovalScopeIssues(
   approvalManifest,
   selectedScopeUids,
 );
+const sortedActualSourcePairs = [...actualSourcePairs].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+const actualUidSourceHashMapSha256 = compactHash(sortedActualSourcePairs);
+const actualCandidateUidSetSha256 = createHash('sha256')
+  .update(sortedActualSourcePairs.map(([uid]) => uid).join('\n'), 'utf8').digest('hex');
+const approvalSnapshotIssues: string[] = [];
+if (actualSourcePairs.length !== preflight.candidate_uids.length
+  || JSON.stringify(sortedActualSourcePairs) !== JSON.stringify(sourceMapPairs)) {
+  approvalSnapshotIssues.push('Current composed English UID/source map differs from the pinned source map');
+}
+if (isRecord(approvalManifest)) {
+  if (approvalManifest.source_map_sha256 !== sourceMapSha256) approvalSnapshotIssues.push('Approval source-map file hash is stale');
+  if (approvalManifest.uid_source_hash_map_sha256 !== expectedUidSourceHashMapSha256
+    || actualUidSourceHashMapSha256 !== expectedUidSourceHashMapSha256) {
+    approvalSnapshotIssues.push('Approval UID/source-hash map does not match the current full candidate set');
+  }
+  if (approvalManifest.candidate_uid_set_sha256 !== expectedCandidateUidSetSha256
+    || actualCandidateUidSetSha256 !== expectedCandidateUidSetSha256) {
+    approvalSnapshotIssues.push('Approval candidate UID-set hash does not match the current full candidate set');
+  }
+} else {
+  approvalSnapshotIssues.push('Approval manifest is missing; source-scope snapshot cannot be checked');
+}
 const manifestAllowlist = approvalManifest && typeof approvalManifest === 'object'
   ? (approvalManifest as { authorized_uid_source_sha256?: Record<string, string> }).authorized_uid_source_sha256 ?? {} : {};
 const extraManifestUids = Object.keys(manifestAllowlist).filter((uid) => !currentCandidates.has(uid));
@@ -187,7 +240,13 @@ const report = {
   blocked_count: records.length - authorized.length,
   manifest_uids_outside_current_candidate_set: extraManifestUids,
   manifest_uids_outside_authorization_scope: manifestUidsOutsideAuthorizationScope,
-  authorization_scope_issues: authorizationScopeIssues,
+  authorization_scope_issues: [...authorizationScopeIssues, ...approvalSnapshotIssues],
+  source_scope_snapshot: {
+    source_map_sha256: sourceMapSha256,
+    uid_source_hash_map_sha256: actualUidSourceHashMapSha256,
+    candidate_uid_set_sha256: actualCandidateUidSetSha256,
+    candidate_count: actualSourcePairs.length,
+  },
   blockers_by_reason: Object.fromEntries([...blockerCounts.entries()].sort(([a], [b]) => a.localeCompare(b))),
   uids: records,
   provider_calls: 0,
@@ -197,4 +256,4 @@ const report = {
 mkdirSync(path.dirname(resolvedOutput), { recursive: true });
 writeFileSync(resolvedOutput, `${JSON.stringify(report, null, 2)}\n`);
 process.stderr.write(`English authorization check (${report.authorization_scope}): ${authorized.length}/${records.length} UIDs authorized; provider calls 0; uploads 0.\n`);
-if (!reportOnly && (authorized.length !== records.length || authorizationScopeIssues.length > 0)) process.exitCode = 1;
+if (!reportOnly && (authorized.length !== records.length || authorizationScopeIssues.length > 0 || approvalSnapshotIssues.length > 0)) process.exitCode = 1;

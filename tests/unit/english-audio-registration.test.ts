@@ -120,16 +120,20 @@ function approvedManifestFor(source: ReturnType<typeof englishAudioSource>, regi
   const approvalRefs = registration.approval_refs;
   const usesSujato = source.source_segment_counts['english-sujato'] > 0;
   return {
-    schema_version: 2,
+    schema_version: 3,
     release_status: 'approved',
     source_commit: source.source_commit,
+    source_map_sha256: 'd'.repeat(64),
+    uid_source_hash_map_sha256: 'e'.repeat(64),
+    candidate_uid_set_sha256: 'f'.repeat(64),
     authorized_uid_source_sha256: { [`${source.collection}/${source.uid}`]: source.source_sha256! },
     profile: { status: 'approved', id: registration.narration_profile_id, sha256: registration.narration_profile_sha256 },
     approvals: {
       source_rights: usesSujato ? {
         status: 'approved',
         reference: approvalRefs.source_rights,
-        basis: 'editor-legal-decision',
+        basis: 'editor-risk-decision',
+        legal_clearance_claim: false,
         ai_derived_tts_allowed: true,
         public_audio_distribution_allowed: true,
         source_scope_reference: 'editorial-decision:test-source-scope',
@@ -137,17 +141,40 @@ function approvedManifestFor(source: ReturnType<typeof englishAudioSource>, regi
         status: 'pending',
         reference: null,
         basis: null,
+        legal_clearance_claim: false,
         ai_derived_tts_allowed: null,
         public_audio_distribution_allowed: null,
         source_scope_reference: null,
       },
       provider_use: { status: 'approved', reference: approvalRefs.provider_use, provider: 'Gemini', model: 'gemini-test-tts', tier: 'paid' },
-      cost_ceiling: { status: 'approved', reference: approvalRefs.cost_ceiling, max_usd: 100, retry_limit: 2, includes_r2_operations: true, includes_r2_storage_and_egress: true },
+      cost_ceiling: { status: 'approved', reference: approvalRefs.cost_ceiling, max_usd: 400, retry_limit: 2, includes_r2_operations: false, includes_r2_storage_and_egress: false },
       voice_sample: { status: 'approved', reference: approvalRefs.voice_sample, approver: 'English editor test', sample_sha256: 'c'.repeat(64), profile_sha256: registration.narration_profile_sha256 },
-      public_distribution: { status: 'approved', reference: approvalRefs.public_distribution, destination: 'r2-public', bucket: 'test-audio', public_base_url: 'https://audio.example.org', key_prefix: 'en/' },
+      public_distribution: {
+        status: 'approved', reference: approvalRefs.public_distribution, destination: 'r2-public', bucket: 'test-audio', public_base_url: 'https://audio.example.org', key_prefix: 'en/',
+        r2_cost_approval: { status: 'approved', reference: approvalRefs.public_distribution, basis: 'standard-cloudflare-r2-rates', separate_from_tts_cap: true, numeric_cap_usd: null, estimate_each_batch_before_upload: true },
+      },
     },
   };
 }
+
+test('every committed English audio sidecar resolves to a current English player version', () => {
+  let sidecarCount = 0;
+  let playerVersionCount = 0;
+  for (const { code } of COLLECTIONS) {
+    for (const { uid } of loadCatalog(code).texts) {
+      const sidecar = path.join(repoRoot, 'content/audio/en', code, `${uid}.json`);
+      if (!fs.existsSync(sidecar)) continue;
+      sidecarCount += 1;
+      const version = loadEnglishAudioVersion(composeDocument(code, uid));
+      assert.ok(version, `${code}/${uid} sidecar should pass the live source and approval gates`);
+      assert.equal(version.id, 'english-standard');
+      assert.equal(version.label, 'English translation');
+      assert.ok(['pending', 'approved'].includes(version.review_status));
+      playerVersionCount += 1;
+    }
+  }
+  assert.equal(playerVersionCount, sidecarCount);
+});
 
 test('project-only English can use the separately approved pilot path without clearing Sujato rights', () => {
   const document = composeDocument('kn', 'bv1');
@@ -184,7 +211,7 @@ test('project-only English can use the separately approved pilot path without cl
   const sujatoRegistration = registrationFor(sujato.source, sujato.dependencies, sujato.projectMetaSha256);
   const sujatoApprovals = approvedManifestFor(sujato.source, sujatoRegistration);
   sujatoApprovals.approvals.source_rights = {
-    status: 'pending', reference: null, basis: null, ai_derived_tts_allowed: null,
+    status: 'pending', reference: null, basis: null, legal_clearance_claim: false, ai_derived_tts_allowed: null,
     public_audio_distribution_allowed: null, source_scope_reference: null,
   };
   assert.equal(englishAudioRegistrationVersion(
@@ -208,7 +235,7 @@ test('English registration binds source, provenance, review metadata, approvals 
   assert.equal(englishAudioRegistrationVersion(source, { ...registration, transcript_sha256: '0'.repeat(64) }, dependencies, projectMetaSha256, approvals), null);
   assert.equal(englishAudioRegistrationVersion(source, { ...registration, english_project_meta_sha256: '0'.repeat(64) }, dependencies, projectMetaSha256, approvals), null);
   assert.equal(englishAudioRegistrationVersion(source, { ...registration, approval_refs: { ...registration.approval_refs, source_rights: '' } }, dependencies, projectMetaSha256, approvals), null);
-  assert.equal(englishAudioRegistrationVersion(source, registration, dependencies, projectMetaSha256), null, 'the repository approval manifest is pending by default');
+  assert.equal(englishAudioRegistrationVersion(source, registration, dependencies, projectMetaSha256), null, 'the repository approval does not authorize this synthetic test profile');
   assert.equal(englishAudioRegistrationVersion(source, registration, dependencies, projectMetaSha256, { ...approvals, authorized_uid_source_sha256: {} }), null);
   assert.equal(englishAudioRegistrationVersion(source, registration, dependencies, projectMetaSha256, { ...approvals, source_commit: 'stale-commit' }), null);
   assert.equal(englishAudioRegistrationVersion(source, registration, dependencies, projectMetaSha256, {
@@ -217,12 +244,23 @@ test('English registration binds source, provenance, review metadata, approvals 
   }), null);
   assert.equal(englishAudioRegistrationVersion(source, registration, dependencies, projectMetaSha256, {
     ...approvals,
-    approvals: { ...approvals.approvals, cost_ceiling: { ...approvals.approvals.cost_ceiling, includes_r2_operations: false } },
+    approvals: { ...approvals.approvals, cost_ceiling: { ...approvals.approvals.cost_ceiling, includes_r2_operations: true } },
   }), null);
+  assert.equal(englishAudioRegistrationVersion(source, registration, dependencies, projectMetaSha256, {
+    ...approvals,
+    approvals: {
+      ...approvals.approvals,
+      public_distribution: {
+        ...approvals.approvals.public_distribution,
+        r2_cost_approval: { ...approvals.approvals.public_distribution.r2_cost_approval, status: 'pending', reference: null },
+      },
+    },
+  }), null, 'R2 cost approval is separate from and required in addition to the TTS cap');
   const rightsApproval = approvals.approvals.source_rights;
   for (const invalidRightsApproval of [
     { ...rightsApproval, basis: null },
     { ...rightsApproval, basis: 'project-license' },
+    { ...rightsApproval, legal_clearance_claim: true },
     { ...rightsApproval, ai_derived_tts_allowed: false },
     { ...rightsApproval, public_audio_distribution_allowed: false },
     { ...rightsApproval, source_scope_reference: ' ' },

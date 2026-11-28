@@ -143,6 +143,8 @@ export interface EnglishAudioRegistration extends AudioAsset {
     voice_sample: string;
     public_distribution: string;
   };
+  /** Identifies the editor-authorized 50-track public release batch. */
+  release_batch_id?: string;
   upload_verified: true;
   public_range_verified: true;
   r2_full_sha256_verified: true;
