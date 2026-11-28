@@ -1,5 +1,5 @@
 /** Resolve one UID's English exactly as the reader does; never translate or fill gaps. */
-import type { CollectionCode } from '../src/lib/canon/types';
+import type { CanonSegment, CollectionCode } from '../src/lib/canon/types';
 import { COLLECTIONS, loadCatalog, loadLock } from '../src/lib/canon/load';
 import { resolveLayer } from '../src/lib/canon/layers';
 import { englishAudioSource, englishAudioTranscriptHash } from '../src/lib/canon/english-audio';
@@ -30,7 +30,7 @@ if (!pali?.present || Object.keys(pali.segments).length === 0) {
 }
 const sujato = resolveLayer('english-sujato', collection, uid, { catalog });
 const project = resolveLayer('english-project', collection, uid, { catalog });
-const segments = Object.keys(pali.segments).map((id) => {
+const segments: Array<Pick<CanonSegment, 'id' | 'en' | 'enFrom'>> = Object.keys(pali.segments).map((id) => {
   const upstream = (sujato?.segments[id] ?? '').trim();
   const projectFill = (project?.segments[id] ?? '').trim();
   return {
