@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { CanonDocument, CollectionCode } from './types';
+import type { CanonDocument, CanonSegment, CollectionCode } from './types';
 
 export type EnglishAudioSourceLayer = 'english-sujato' | 'english-project';
 export type EnglishAudioSourceStatus = 'ready' | 'no-english' | 'blocked';
@@ -25,13 +25,18 @@ export interface EnglishAudioSource {
   blockers: string[];
 }
 
+/** The reader fields needed to resolve narration; unrelated columns stay out of this input. */
+export type EnglishAudioDocument = Pick<CanonDocument, 'uid' | 'collection' | 'commit'> & {
+  segments: Array<Pick<CanonSegment, 'id' | 'en' | 'enFrom'>>;
+};
+
 /**
  * Build the English spoken source from the reader's resolved English column while
  * requiring project fills to be published. Sujato keeps precedence; a project fill
  * may supply a segment only when its own editorial status is `published`.
  */
 export function englishAudioSource(
-  document: Pick<CanonDocument, 'uid' | 'collection' | 'commit' | 'segments'>,
+  document: EnglishAudioDocument,
   englishProjectStatus: string | null,
 ): EnglishAudioSource {
   const segments: EnglishAudioSegment[] = [];
