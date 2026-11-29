@@ -2,7 +2,7 @@
   "schema_version": 1,
   "title": "English audio R2 release batch 06",
   "recorded_at": "2026-11-29T03:47:24.757037Z",
-  "status": "R2 uploaded and verified; 50 registrations prepared; local gates passed; PR pending",
+  "status": "Merged, deployed, and verified in the production player",
   "batch_id": "en-r2-sn-sn1.65-to-sn-sn3.3-7f6a414289f3",
   "batch_size": 50,
   "scope": {
@@ -2139,8 +2139,15 @@
   "human_spoken_content_review": "pending",
   "legal_clearance_claim": "not claimed",
   "media_committed_to_git": false,
-  "production_player_verified": false,
-  "production_followup": "pending Pages deployment and player verification",
+  "production_player_verified": true,
+  "production_followup": {
+    "pages_run_id": 46223278731,
+    "reference_head": "fe9dcabcae1bb312263e13b5e948ac7c98926e60",
+    "verification_report_sha256": "348e669a238a83f308227a48b7e4eaa832f8425b377d030a29bb16143d147d5b",
+    "verified_track_count": 50,
+    "verified_at": "2026-11-29T06:21:45.605345+00:00",
+    "human_listening": "pending"
+  },
   "local_gates": {
     "validate": {
       "command": "node --import tsx/esm scripts/validate.ts",
@@ -2185,6 +2192,36 @@
       "public_r2_urls_present": true,
       "mn_english_group_enabled": true,
       "sn_english_group_disabled_until_complete": true
+    }
+  },
+  "publication": {
+    "pr": 2123,
+    "url": "https://github.com/streamentry/kinh-tang-pali/pull/2123",
+    "head_sha": "2dfd14510207d492406368477678552d9361b1fb",
+    "base_sha": "c232b34b8784234fe90c744169fc5a5a2ee22c79",
+    "merge_commit_sha": "fe9dcabcae1bb312263e13b5e948ac7c98926e60",
+    "merged_at": "2026-11-29T04:05:50Z",
+    "merged_by": "streamentry",
+    "remote_main_sha": "fe9dcabcae1bb312263e13b5e948ac7c98926e60",
+    "remote_main_ancestry_verified": true,
+    "ci_status_at_merge": "not green-verified; editor authorized merge without waiting for green checks",
+    "post_merge_ci": {
+      "run_id": 46223278710,
+      "head_sha": "fe9dcabcae1bb312263e13b5e948ac7c98926e60",
+      "status": "success",
+      "next_check_at": null
+    },
+    "pages": {
+      "run_id": 46223278731,
+      "head_sha": "fe9dcabcae1bb312263e13b5e948ac7c98926e60",
+      "status": "success"
+    },
+    "served_build_sha": "not inferred from Pages run",
+    "production_player_verified": true,
+    "app_attachment_attempt": {
+      "result": "rejected",
+      "reason": "thread attachment identity count exceeds 100",
+      "retry_count": 0
     }
   }
 }
