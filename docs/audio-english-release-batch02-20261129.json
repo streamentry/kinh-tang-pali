@@ -2,7 +2,7 @@
   "schema_version": 1,
   "title": "English audio R2 release batch 02",
   "recorded_at": "2026-11-28T21:58:49.179407Z",
-  "status": "R2 uploaded and publicly verified; 50 registrations prepared; local gates passed; PR pending",
+  "status": "Merged; Pages deployed; production player verified; human listening pending",
   "batch_id": "en-r2-mn-mn17-to-sn-sn1.1-2f4bee1587cf",
   "batch_size": 50,
   "scope": {
@@ -2577,8 +2577,37 @@
   "human_spoken_content_review": "pending",
   "legal_clearance_claim": "not claimed",
   "media_committed_to_git": false,
-  "production_player_verified": false,
-  "production_followup": "pending Pages deployment and player verification",
+  "production_player_verified": true,
+  "production_followup": {
+    "status": "verified",
+    "recorded_at": "2026-11-28T22:51:00.775920+00:00",
+    "pages_run_id": 46195907134,
+    "merge_commit_sha": "a5750b1c48c6eec4b40e7b2971921089ba0fad7d",
+    "served_build_sha": "not inferred from Pages run",
+    "browser": "installed Google Chrome via pinned producer player-venv Playwright 1.55.0",
+    "text_uids_verified": 50,
+    "uid_set_exact": true,
+    "assertion_count": 367,
+    "all_assertions_passed": true,
+    "r2_media_range_responses": 58,
+    "all_r2_responses_206_audio_mpeg": true,
+    "multipart_tracks_cross_part_seek_verified": 6,
+    "verified_behaviors": [
+      "English playback on every text route after tap",
+      "multipart seek for all six multipart tracks",
+      "MN and SN English group selection stays disabled while incomplete without Vietnamese fallback",
+      "DN collection auto-next retains English",
+      "mobile MN group has no horizontal overflow"
+    ],
+    "capture_report_sha256": "381cf928f550cfa80bc88cc17cf80c3793541a3f1aa39894b4b362c813330f5b",
+    "local_ignored_evidence": "audio/english-production/batch02-player-verified-20261129.json",
+    "tts_calls": 0,
+    "r2_writes": 0,
+    "human_spoken_content_review": "pending",
+    "limitation": "Technical player evidence only; no exact served-build SHA or human listening claim.",
+    "summary_assertion_count": 53,
+    "detailed_assertion_count": 367
+  },
   "local_gates": {
     "validate": {
       "command": "node --import tsx/esm scripts/validate.ts",
@@ -2622,6 +2651,36 @@
       "public_r2_urls_present": true,
       "mn_english_group_disabled_until_complete": true,
       "sn_english_group_disabled_until_complete": true
+    }
+  },
+  "publication": {
+    "pr": 2119,
+    "url": "https://github.com/streamentry/kinh-tang-pali/pull/2119",
+    "head_sha": "8d25aba5063bb4d06dab6e7f19a03c9c076c4bd5",
+    "base_sha": "373470ffd32d7c49cb73020c8dfe5374c8abc6c3",
+    "merge_commit_sha": "a5750b1c48c6eec4b40e7b2971921089ba0fad7d",
+    "merged_at": "2026-11-28T22:17:30Z",
+    "merged_by": "streamentry",
+    "remote_main_sha": "a5750b1c48c6eec4b40e7b2971921089ba0fad7d",
+    "remote_main_ancestry_verified": true,
+    "ci_status_at_merge": "not green-verified; editor authorized merging without waiting for green checks",
+    "post_merge_ci": {
+      "run_id": 46195907146,
+      "head_sha": "a5750b1c48c6eec4b40e7b2971921089ba0fad7d",
+      "status": "in_progress",
+      "next_check_at": "2026-11-29T00:17:36Z"
+    },
+    "pages": {
+      "run_id": 46195907134,
+      "head_sha": "a5750b1c48c6eec4b40e7b2971921089ba0fad7d",
+      "status": "in_progress"
+    },
+    "served_build_sha": "not inferred from Pages run",
+    "production_player_verified": false,
+    "app_attachment_attempt": {
+      "result": "rejected",
+      "reason": "thread attachment identity count exceeds 100",
+      "retry_count": 0
     }
   }
 }
