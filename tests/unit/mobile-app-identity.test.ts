@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import identity from '../../apps/mobile/app-identity.json' with { type: 'json' };
 
-// App Store name/subtitle 30, keyword field 100 (comma-joined); Google Play title 30, short description 80.
-const LIMITS = { title: 30, subtitle: 30, keywords: 100, shortDescription: 80 } as const;
+// App Store name/subtitle 30, keyword field 100 (comma-joined), description 4000;
+// Google Play title 30, short description 80, full description 4000.
+const LIMITS = { title: 30, subtitle: 30, keywords: 100, shortDescription: 80, description: 4000 } as const;
 const locales = Object.keys(identity.storeListings) as (keyof typeof identity.storeListings)[];
 const length = (text: string): number => [...text].length;
 const appConfig = fileURLToPath(new URL('../../apps/mobile/app.config.ts', import.meta.url));
@@ -26,7 +27,29 @@ test('every store listing fits App Store and Google Play limits', () => {
     const keywords = listing.keywords.join(',');
     assert.ok(length(keywords) <= LIMITS.keywords, `${locale} keywords: ${length(keywords)}`);
     assert.ok(length(listing.shortDescription) <= LIMITS.shortDescription, `${locale} short description: ${length(listing.shortDescription)}`);
+    const description = listing.description.join('\n');
+    assert.ok(length(description) <= LIMITS.description, `${locale} description: ${length(description)}`);
+    assert.ok(!/[<>]/.test(description), `${locale} description must be plain text`);
   }
+});
+
+test('store URLs are public HTTPS pages on the project site', () => {
+  for (const [key, value] of Object.entries(identity.urls)) {
+    if (key === 'contactEmail') {
+      assert.match(value, /^[^@\s]+@[^@\s]+\.[a-z]+$/);
+      continue;
+    }
+    const url = new URL(value);
+    assert.equal(url.protocol, 'https:', key);
+    assert.equal(url.host, 'streamentry.github.io', key);
+  }
+  assert.ok(identity.urls.privacyPolicy.endsWith('/privacy/'));
+});
+
+test('reference translators are credited by name, not merged into one', () => {
+  // AGENTS.md: credit is per text; Indacanda translated most of the Khuddaka, not Thích Minh Châu.
+  const vi = identity.storeListings.vi.description.join('\n');
+  for (const name of ['Thích Minh Châu', 'Indacanda', 'Sujato']) assert.ok(vi.includes(name), name);
 });
 
 test('every listing language has a home-screen name and the default language exists', () => {

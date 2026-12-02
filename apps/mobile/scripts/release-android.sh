@@ -33,8 +33,8 @@ aab="$out/kinh-tang-pali-android-$APP_BUILD_NUMBER.aab"
 cp android/app/build/outputs/bundle/release/app-release.aab "$aab"
 
 # Refuse to hand over a bundle that is not signed by the upload key.
-expected="$(KS_PW="$keychain_value" "$JAVA_HOME/bin/keytool" -list -v -keystore "$keystore" -storepass:env KS_PW | awk '/SHA256:/ {print $2; exit}')"
-actual="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$aab" | awk '/SHA256:/ {print $2; exit}')"
+expected="$(KS_PW="$keychain_value" "$JAVA_HOME/bin/keytool" -list -v -keystore "$keystore" -storepass:env KS_PW | awk '/SHA256:/ && !n++ {print $2}')"
+actual="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$aab" | awk '/SHA256:/ && !n++ {print $2}')"
 if [[ -z "$expected" || "$actual" != "$expected" ]]; then
   echo "Bundle signer $actual does not match the upload key $expected" >&2
   exit 1

@@ -22,7 +22,7 @@ bundle="io.github.streamentry.kinhtangpali"
 
 ./node_modules/.bin/expo prebuild --platform ios --clean
 
-workspace="$(ls -d ios/*.xcworkspace | head -1)"
+workspace="$(echo ios/*.xcworkspace)"
 scheme="$(basename "$workspace" .xcworkspace)"
 out="build/release"
 archive="$out/kinh-tang-pali-ios-$APP_BUILD_NUMBER.xcarchive"
@@ -68,7 +68,7 @@ cp "$ipa" "$final"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 unzip -q "$final" -d "$work"
 app="$(ls -d "$work"/Payload/*.app)"
-authority="$(codesign -dvv "$app" 2>&1 | awk -F= '/^Authority=/{print $2; exit}')"
+authority="$(codesign -dvv "$app" 2>&1 | awk -F= '/^Authority=/ && !n++ {print $2}')"
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
 [[ "$authority" == "iPhone Distribution: CLOUDJET SOLUTIONS PTE. LTD. ($team)" ]] || { echo "Unexpected signer: $authority" >&2; exit 1; }
 [[ "$(plist CFBundleIdentifier)" == "$bundle" ]] || { echo "Wrong bundle id" >&2; exit 1; }
