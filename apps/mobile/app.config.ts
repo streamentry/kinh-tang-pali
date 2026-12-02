@@ -38,7 +38,7 @@ const config: ExpoConfig = {
   name: homeScreenName(identity.homeScreenNames[identity.defaultLocale as keyof typeof identity.homeScreenNames]),
   locales,
   slug: 'kinh-tang-pali',
-  version: '1.0.0',
+  version: identity.version,
   scheme: preview ? 'kinhtangpali-preview' : 'kinhtangpali',
   platforms: ['ios', 'android'],
   userInterfaceStyle: 'light',

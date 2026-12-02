@@ -17,6 +17,7 @@ import { ListeningSaveNotice, MiniPlayer, PlayerSheet } from './src/PlayerSheet'
 import { NavigationRequests } from './src/navigation-requests';
 import { Button, clock, dateLabel, EmptyState, Icon, IconButton, ProgressBar, Section, ui, type IconName } from './src/ui';
 import { colors } from './src/theme';
+import identity from './app-identity.json';
 
 const configuredSite = process.env.EXPO_PUBLIC_SITE_URL ?? WEBSITE_URL;
 const SITE_URL = configuredSite.endsWith('/') ? configuredSite : `${configuredSite}/`;
@@ -328,7 +329,7 @@ function Companion({ store }: { store: ProgressStore }) {
             <Text style={ui.small}>Trang web được mở trong ứng dụng vẫn sử dụng thống kê truy cập của website.</Text>
             <Button secondary icon="open-outline" onPress={() => { setSettingsVisible(false); openPage(new URL('credits/', SITE_URL).href); }}>Nguồn &amp; giấy phép</Button>
           </Section>
-          <Text style={ui.small}>Kinh Tạng Pāli · 0.1.0</Text>
+          <Text style={ui.small}>Kinh Tạng Pāli · {identity.version}</Text>
         </ScrollView>
       </SafeAreaView>
     </Modal>

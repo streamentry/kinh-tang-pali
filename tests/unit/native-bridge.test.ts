@@ -94,6 +94,21 @@ test('native boundary rejects forged page URLs, missing versions and unbounded p
   assert.equal(parseWebMessage(' '.repeat(MAX_BRIDGE_MESSAGE_LENGTH + 1)), null);
 });
 
+test('Android reports only the sending origin, which must be the site origin exactly', () => {
+  // react-native-webview 14 on Android posts through WebMessageListener and passes
+  // sourceOrigin, never the document URL. Requiring a full URL dropped every message,
+  // so the Android app never connected to a single page.
+  const origin = new URL(WEBSITE_URL).origin;
+  assert.ok(parseWebMessage(message({ type: 'ready' }), WEBSITE_URL, origin));
+  assert.ok(parseWebMessage(message({ type: 'reading-progress', position }), WEBSITE_URL, origin));
+  assert.equal(parseWebMessage(message({ type: 'ready' }), WEBSITE_URL, 'https://evil.example'), null);
+  assert.equal(parseWebMessage(message({ type: 'ready' }), WEBSITE_URL, `${origin}.evil.example`), null);
+  assert.equal(parseWebMessage(message({ type: 'ready' }), WEBSITE_URL, origin.replace('https:', 'http:')), null);
+  // A URL with a path is a document URL and still has to be this exact page.
+  assert.equal(parseWebMessage(message({ type: 'ready' }), WEBSITE_URL, `${origin}/`), null);
+  assert.equal(parseWebMessage(message({ type: 'ready' }), WEBSITE_URL, `${origin}/other-project/`), null);
+});
+
 test('audio handoff preserves review status, variants and multipart source identity', () => {
   assert.equal(isNativeTrack(track), true);
   assert.ok(parseWebMessage(message({ type: 'audio-play', track, startSeconds: 0 })));

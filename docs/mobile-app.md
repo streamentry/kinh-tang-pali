@@ -305,12 +305,36 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
   prebuild ghi `InfoPlist.strings` (iOS) và `values-b+<lang>/strings.xml` (Android).
   Bản preview thêm chữ "Preview". Máy dùng ngôn ngữ khác: Android hiện tên mặc định
   tiếng Việt; iOS thường lấy bản tiếng Anh vì vùng phát triển của project là `en`.
-- **Trang cửa hàng** (tên, phụ đề, từ khóa iOS, mô tả ngắn Google Play) **nhập tay**
-  trong App Store Connect và Play Console theo đúng tệp này. Tên trên cửa hàng phải
+- **Trang cửa hàng** (tên, phụ đề, từ khóa iOS, mô tả ngắn Google Play) được đẩy lên
+  App Store Connect và Play Console từ đúng tệp này bằng `scripts/store_asc.py` và
+  `scripts/store_play.py` (mục *Phát hành* bên dưới). Tên trên cửa hàng phải
   bắt đầu bằng tên dưới biểu tượng; `tests/unit/mobile-app-identity.test.ts` kiểm
   điều đó cùng giới hạn ký tự (30 / 30 / 100 / 80) và chuẩn NFC.
 - Tên trên App Store chỉ đổi được khi nộp phiên bản mới, nên chốt trước lần nộp đầu.
 - Không đưa tên dịch giả bên thứ ba vào từ khóa: bản của họ chỉ là tầng tham khảo.
+
+## Phát hành lên App Store và Google Play
+
+- **Số phiên bản** (`1.0.0`) chỉ khai ở `version` trong `app-identity.json`; `app.config.ts`
+  và dòng phiên bản trong phần Cài đặt của app đọc từ đó. **Số build** truyền qua
+  `APP_BUILD_NUMBER`, mỗi lần nộp phải lớn hơn lần trước trên cả hai cửa hàng.
+- Build có chữ ký dựng trên máy: `scripts/release-ios.sh` (Xcode, chữ ký phân phối của
+  team trong `app.config.ts`) và `scripts/release-android.sh` (AAB ký bằng upload key;
+  Google ký lại bằng app signing key qua Play App Signing).
+- Khóa API và upload key nằm **ngoài repo**; script chỉ đọc từ biến môi trường và
+  Keychain, như ghi ở đầu mỗi script. Không commit khóa, mật khẩu hay tệp môi trường.
+- `store_asc.py` điền listing, giá (miễn phí), quốc gia, ảnh chụp và nộp duyệt;
+  App Privacy không có API, khai trong App Store Connect. `store_play.py` đẩy listing,
+  đồ họa, bundle và bản phát hành production; bản đầu tiên chỉ được để `draft` và gửi
+  duyệt từ Play Console. Các khai báo App content của Play cũng làm trong Console.
+- Ba lỗi chỉ hiện trên thiết bị, đã có test chặn (`tests/unit/mobile-native-api.test.ts`,
+  `tests/unit/native-bridge.test.ts`):
+  - `AudioPlayer.playbackRate` của expo-audio trên iOS không gán được; dùng `setPlaybackRate`.
+  - WebView Android chỉ báo **origin** của tin nhắn (`https://streamentry.github.io`), không
+    báo URL trang; `parseWebMessage` chấp nhận đúng origin của site, còn URL đầy đủ (iOS)
+    vẫn phải trùng trang. Trước đó mọi tin nhắn Android bị bỏ và bridge không bao giờ nối.
+  - WebView Android phát `loadStart` cả khi cập nhật lịch sử trong cùng trang, nên
+    `ReaderView` bỏ qua sự kiện đó cho tài liệu đang mở.
 
 ## Kiểm tra trước khi phát hành
 

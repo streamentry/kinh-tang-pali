@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import identity from '../../apps/mobile/app-identity.json' with { type: 'json' };
@@ -12,11 +13,11 @@ const length = (text: string): number => [...text].length;
 const appConfig = fileURLToPath(new URL('../../apps/mobile/app.config.ts', import.meta.url));
 
 interface LocaleStrings { ios: { CFBundleDisplayName: string }; android: { app_name: string } }
-const resolveConfig = (variant: 'production' | 'preview'): { name: string; locales: Record<string, LocaleStrings> } =>
+const resolveConfig = (variant: 'production' | 'preview'): { name: string; version: string; locales: Record<string, LocaleStrings> } =>
   JSON.parse(execFileSync(process.execPath, [
     '--import', 'tsx', '--input-type=module', '-e',
     // apps/mobile is CommonJS, so the ESM import wraps module.exports once more.
-    `const m = await import(${JSON.stringify(appConfig)}); const c = m.default?.default ?? m.default; console.log(JSON.stringify({ name: c.name, locales: c.locales }));`,
+    `const m = await import(${JSON.stringify(appConfig)}); const c = m.default?.default ?? m.default; console.log(JSON.stringify({ name: c.name, version: c.version, locales: c.locales }));`,
   ], { env: { ...process.env, EXPO_PUBLIC_APP_VARIANT: variant, EAS_BUILD_PROFILE: '' }, encoding: 'utf8' }));
 
 test('every store listing fits App Store and Google Play limits', () => {
@@ -84,7 +85,8 @@ test('the store title starts with the name shown on the device, as Apple expects
 });
 
 test('app config localizes the home-screen name on both platforms and keeps the preview label', () => {
-  assert.deepEqual(resolveConfig('production'), {
+  const { version: _version, ...production } = resolveConfig('production');
+  assert.deepEqual(production, {
     name: 'Kinh Tạng Pāli',
     locales: {
       vi: { ios: { CFBundleDisplayName: 'Kinh Tạng Pāli' }, android: { app_name: 'Kinh Tạng Pāli' } },
@@ -95,4 +97,14 @@ test('app config localizes the home-screen name on both platforms and keeps the 
   assert.equal(preview.name, 'Kinh Tạng Pāli Preview');
   assert.equal(preview.locales.en.ios.CFBundleDisplayName, 'Pali Canon Preview');
   assert.equal(preview.locales.vi.android.app_name, 'Kinh Tạng Pāli Preview');
+});
+
+test('the store version comes from app-identity.json, and the app shows that same version', () => {
+  // Settings once said 0.1.0 (package.json) while the stores got 1.0.0 from a literal in app.config.ts.
+  assert.match(identity.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(resolveConfig('production').version, identity.version);
+  assert.equal(resolveConfig('preview').version, identity.version);
+  const app = readFileSync(new URL('../../apps/mobile/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('{identity.version}'), 'settings must render identity.version');
+  assert.ok(!/Kinh Tạng Pāli · \d/.test(app), 'settings must not hard-code a version');
 });
