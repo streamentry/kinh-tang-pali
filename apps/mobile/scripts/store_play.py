@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Push the Google Play listing and release from apps/mobile/app-identity.json.
+
+    source ~/.config/kinh-tang-pali/store.env     # GOOGLE_PLAY_SA (service-account JSON, outside git)
+    python3 scripts/store_play.py publish <media-dir> <versionCode> draft|completed
+    python3 scripts/store_play.py status
+
+<media-dir> holds play/icon-512.png, play/feature-1024x500.png and android-phone/*.png
+(optionally android-tablet-10/*.png). The bundle is build/release/kinh-tang-pali-android-<versionCode>.aab.
+One edit carries contact details, the vi and en-US listings, graphics, the bundle and the production
+release, then commits. A draft app's first release can only be staged as `draft`; it is sent for
+review from Play Console. Later releases can use `completed`.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import jwt  # PyJWT
+
+PACKAGE = "io.github.streamentry.kinhtangpali"
+APP = Path(__file__).resolve().parent.parent
+IDENTITY = json.loads((APP / "app-identity.json").read_text())
+LOCALES = {"vi": "vi", "en": "en-US"}  # app-identity key -> Play language
+BASE = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
+UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
+RELEASE_NOTES = {"vi": "Phiên bản đầu tiên.", "en-US": "First release."}
+_token: dict = {}
+
+
+class PlayError(RuntimeError):
+    pass
+
+
+def token() -> str:
+    if _token.get("exp", 0) > time.time() + 60:
+        return _token["value"]
+    sa = json.loads(Path(os.environ["GOOGLE_PLAY_SA"]).read_text())
+    now = int(time.time())
+    assertion = jwt.encode({"iss": sa["client_email"], "scope": "https://www.googleapis.com/auth/androidpublisher",
+                            "aud": "https://oauth2.googleapis.com/token", "iat": now, "exp": now + 3600},
+                           sa["private_key"], algorithm="RS256")
+    body = f"grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion={assertion}".encode()
+    with urllib.request.urlopen(urllib.request.Request("https://oauth2.googleapis.com/token", data=body)) as resp:
+        tok = json.loads(resp.read())
+    _token.update(value=tok["access_token"], exp=now + tok["expires_in"])
+    return _token["value"]
+
+
+def call(method: str, url: str, body: dict | None = None, raw: bytes | None = None,
+         content_type: str = "application/json") -> dict:
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={"Authorization": "Bearer " + token(), "Content-Type": content_type})
+    try:
+        with urllib.request.urlopen(req, timeout=900) as resp:
+            text = resp.read()
+            return json.loads(text) if text else {}
+    except urllib.error.HTTPError as err:
+        raise PlayError(f"{method} {url.split(PACKAGE)[-1]} -> {err.code}: "
+                        f"{err.read().decode(errors='replace')[:600]}") from None
+
+
+def _png(path: Path) -> bytes:
+    if not path.is_file():
+        raise PlayError(f"missing {path}")
+    return path.read_bytes()
+
+
+def publish(media: Path, version_code: int, status: str) -> None:
+    edit = call("POST", f"{BASE}/edits", {})["id"]
+    base, upload = f"{BASE}/edits/{edit}", f"{UPLOAD}/edits/{edit}"
+    urls = IDENTITY["urls"]
+    call("PUT", f"{base}/details", {"defaultLanguage": LOCALES[IDENTITY["defaultLocale"]],
+                                    "contactEmail": urls["contactEmail"], "contactWebsite": urls["support"]})
+    phone = sorted((media / "android-phone").glob("*.png"))
+    tablet = sorted((media / "android-tablet-10").glob("*.png"))
+    if len(phone) < 2:
+        raise PlayError("Play needs at least two phone screenshots")
+    for key, lang in LOCALES.items():
+        listing = IDENTITY["storeListings"][key]
+        call("PUT", f"{base}/listings/{lang}", {"language": lang, "title": listing["title"],
+                                                "shortDescription": listing["shortDescription"],
+                                                "fullDescription": "\n".join(listing["description"])})
+        images = {"icon": [media / "play/icon-512.png"], "featureGraphic": [media / "play/feature-1024x500.png"],
+                  "phoneScreenshots": phone[:8], "tenInchScreenshots": tablet[:8]}
+        for kind, files in images.items():
+            call("DELETE", f"{base}/listings/{lang}/{kind}")
+            for file in files:
+                call("POST", f"{upload}/listings/{lang}/{kind}?uploadType=media", raw=_png(file),
+                     content_type="image/png")
+        print(f"listing {lang}: {len(phone[:8])} phone, {len(tablet[:8])} tablet screenshots", flush=True)
+    aab = APP / f"build/release/kinh-tang-pali-android-{version_code}.aab"
+    known = [b["versionCode"] for b in call("GET", f"{base}/bundles").get("bundles", [])]
+    if version_code not in known:
+        bundle = call("POST", f"{upload}/bundles?uploadType=media", raw=aab.read_bytes(),
+                      content_type="application/octet-stream")
+        if bundle["versionCode"] != version_code:
+            raise PlayError(f"uploaded versionCode {bundle['versionCode']} != {version_code}")
+        print("bundle uploaded", bundle["versionCode"], bundle.get("sha256"), flush=True)
+    release = {"name": "1.0.0", "versionCodes": [str(version_code)], "status": status,
+               "releaseNotes": [{"language": lang, "text": text} for lang, text in RELEASE_NOTES.items()]}
+    call("PUT", f"{base}/tracks/production", {"track": "production", "releases": [release]})
+    call("POST", f"{base}:commit")
+    print("committed", status, flush=True)
+
+
+def status() -> None:
+    edit = call("POST", f"{BASE}/edits", {})["id"]
+    track = call("GET", f"{BASE}/edits/{edit}/tracks/production")
+    for release in track.get("releases", []):
+        print("production", release.get("name"), release.get("status"), release.get("versionCodes"))
+    call("DELETE", f"{BASE}/edits/{edit}")
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["publish"] and len(argv) == 4 and argv[3] in ("draft", "completed"):
+        publish(Path(argv[1]), int(argv[2]), argv[3])
+    elif argv[:1] == ["status"]:
+        status()
+    else:
+        raise SystemExit(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
