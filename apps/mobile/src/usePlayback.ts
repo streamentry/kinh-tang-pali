@@ -78,7 +78,9 @@ function nativePlatform(): PlaybackPlatform {
         play: () => player.play(),
         pause: () => player.pause(),
         seekTo: seconds => player.seekTo(seconds, 0, 0),
-        setRate: rate => { player.playbackRate = rate; },
+        // iOS exposes AudioPlayer.playbackRate as read-only; assigning it throws
+        // and aborted every single-file reading. The method works on both platforms.
+        setRate: rate => player.setPlaybackRate(rate),
         setLockScreen: (active, track) => player.setActiveForLockScreen(active,
           lockScreenMetadata(track, url), { showSeekBackward: true, showSeekForward: true }),
         subscribe(listener) {

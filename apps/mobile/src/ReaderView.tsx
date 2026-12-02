@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import {
   COMPANION_USER_AGENT, isTrustedPageUrl, parseWebMessage,
@@ -41,6 +41,8 @@ export const ReaderView = forwardRef<ReaderHandle, Props>(function ReaderView(pr
   const [connected, setConnected] = useState(false);
   const [bridgeMissing, setBridgeMissing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reloadRequested = useRef(false);
+  const reloadPage = () => { reloadRequested.current = true; web.current?.reload(); };
   const bridge = useMemo(() => new ReaderSession(props.siteUrl, props.destination.url, {
     send: outgoing => web.current?.injectJavaScript(safeScript(outgoing)),
     getReading: url => latest.current.getReading(url),
@@ -57,7 +59,7 @@ export const ReaderView = forwardRef<ReaderHandle, Props>(function ReaderView(pr
   useImperativeHandle(ref, () => ({
     capture: () => bridge.capture(), suspend: () => bridge.suspend(),
     goBack: () => web.current?.goBack(),
-    reload: () => { latest.current.onNavigationStart?.(); web.current?.reload(); },
+    reload: () => { latest.current.onNavigationStart?.(); reloadPage(); },
   }), [bridge]);
   useEffect(() => {
     if (!props.active) void bridge.capture();
@@ -85,6 +87,12 @@ export const ReaderView = forwardRef<ReaderHandle, Props>(function ReaderView(pr
   };
   const beginLoad = (event: { nativeEvent: WebViewNavigation }) => {
     if (!isTrustedPageUrl(event.nativeEvent.url, props.siteUrl)) return;
+    // Android also emits loadStart from doUpdateVisitedHistory, on hash and history
+    // updates within the open document. That is not a new document: retiring the
+    // session there would reject the page's ready and leave the spinner up after an
+    // anchor link. A same-URL reload on Android is only one this view started itself.
+    if (Platform.OS === 'android' && bridge.isCurrentDocument(event.nativeEvent.url) && !reloadRequested.current) return;
+    reloadRequested.current = false;
     props.onNavigationStart?.();
     setLoading(true); setError(null); setConnected(false); setBridgeMissing(false);
     bridge.navigate(event.nativeEvent.url);
@@ -139,7 +147,7 @@ export const ReaderView = forwardRef<ReaderHandle, Props>(function ReaderView(pr
       <Text accessibilityRole="header" style={ui.sectionTitle}>Chưa mở được bài đọc</Text>
       <Text accessibilityRole="alert" style={ui.body}>{error}</Text>
       <Text style={ui.body}>Thư viện cần kết nối mạng. Dấu trang và vị trí đã lưu trên thiết bị vẫn còn.</Text>
-      <Button icon="refresh-outline" onPress={() => { props.onNavigationStart?.(); setError(null); web.current?.reload(); }}>Thử lại</Button>
+      <Button icon="refresh-outline" onPress={() => { props.onNavigationStart?.(); setError(null); reloadPage(); }}>Thử lại</Button>
     </View></View>}
   </View>;
 });

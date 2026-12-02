@@ -172,7 +172,8 @@ def set_version(app: str) -> None:
 
 
 def set_free_price(app: str) -> None:
-    if request("GET", f"/v1/apps/{app}/appPriceSchedule", ok=(200, 404)).get("data"):
+    # Every app has an appPriceSchedule, even one with no price; only a manual price counts.
+    if request("GET", f"/v1/appPriceSchedules/{app}/manualPrices", ok=(200, 404)).get("data"):
         return
     points = get(f"/v1/apps/{app}/appPricePoints?filter[territory]=USA&limit=200")["data"]
     free = [p for p in points if float(p["attributes"]["customerPrice"]) == 0.0][0]

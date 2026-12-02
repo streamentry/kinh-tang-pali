@@ -146,7 +146,16 @@ export function parseAudioManifest(value: unknown, siteUrl = WEBSITE_URL, expect
   return validated;
 }
 
-/** Validate at the native boundary, including the actual WebView message URL. */
+/** iOS reports the sending document's URL, which must be the page the message claims.
+ * Android (react-native-webview 14, WebMessageListener) reports only the sending origin;
+ * there the check is the exact site origin, and the WebView's own navigation filter
+ * keeps documents inside the site's base path. */
+function isMessageSource(eventUrl: string, pageUrl: string, siteUrl: string): boolean {
+  if (isTrustedPageUrl(eventUrl, siteUrl)) return normalizePageUrl(eventUrl) === normalizePageUrl(pageUrl);
+  return httpUrl(siteUrl) && eventUrl === new URL(siteUrl).origin;
+}
+
+/** Validate at the native boundary, including the actual WebView message source. */
 export function parseWebMessage(raw: string, siteUrl = WEBSITE_URL, eventUrl?: string): WebMessage | null {
   if (typeof raw !== 'string' || raw.length > MAX_BRIDGE_MESSAGE_LENGTH) return null;
   let value: unknown;
@@ -154,7 +163,7 @@ export function parseWebMessage(raw: string, siteUrl = WEBSITE_URL, eventUrl?: s
   if (!record(value) || value.v !== BRIDGE_VERSION || !text(value.sessionId, 160) || !record(value.page)) return null;
   const page = value.page;
   if (!isTrustedPageUrl(page.url, siteUrl) || !text(page.title) || !nullableUid(page.uid)) return null;
-  if (eventUrl && (!isTrustedPageUrl(eventUrl, siteUrl) || normalizePageUrl(eventUrl) !== normalizePageUrl(page.url))) return null;
+  if (eventUrl && !isMessageSource(eventUrl, page.url, siteUrl)) return null;
   if (value.type === 'ready') return value as unknown as WebMessage;
   if (value.type === 'reading-progress') {
     if (!isReadingPosition(value.position, siteUrl) || normalizePageUrl(value.position.pageUrl) !== normalizePageUrl(page.url)) return null;
