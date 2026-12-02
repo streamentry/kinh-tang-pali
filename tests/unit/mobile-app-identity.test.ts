@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import identity from '../../apps/mobile/app-identity.json' with { type: 'json' };
+
+// App Store name/subtitle 30, keyword field 100 (comma-joined); Google Play title 30, short description 80.
+const LIMITS = { title: 30, subtitle: 30, keywords: 100, shortDescription: 80 } as const;
+const locales = Object.keys(identity.storeListings) as (keyof typeof identity.storeListings)[];
+const length = (text: string): number => [...text].length;
+const appConfig = fileURLToPath(new URL('../../apps/mobile/app.config.ts', import.meta.url));
+
+interface LocaleStrings { ios: { CFBundleDisplayName: string }; android: { app_name: string } }
+const resolveConfig = (variant: 'production' | 'preview'): { name: string; locales: Record<string, LocaleStrings> } =>
+  JSON.parse(execFileSync(process.execPath, [
+    '--import', 'tsx', '--input-type=module', '-e',
+    // apps/mobile is CommonJS, so the ESM import wraps module.exports once more.
+    `const m = await import(${JSON.stringify(appConfig)}); const c = m.default?.default ?? m.default; console.log(JSON.stringify({ name: c.name, locales: c.locales }));`,
+  ], { env: { ...process.env, EXPO_PUBLIC_APP_VARIANT: variant, EAS_BUILD_PROFILE: '' }, encoding: 'utf8' }));
+
+test('every store listing fits App Store and Google Play limits', () => {
+  for (const locale of locales) {
+    const listing = identity.storeListings[locale];
+    assert.ok(length(listing.title) <= LIMITS.title, `${locale} title: ${length(listing.title)}`);
+    assert.ok(length(listing.subtitle) <= LIMITS.subtitle, `${locale} subtitle: ${length(listing.subtitle)}`);
+    const keywords = listing.keywords.join(',');
+    assert.ok(length(keywords) <= LIMITS.keywords, `${locale} keywords: ${length(keywords)}`);
+    assert.ok(length(listing.shortDescription) <= LIMITS.shortDescription, `${locale} short description: ${length(listing.shortDescription)}`);
+  }
+});
+
+test('every listing language has a home-screen name and the default language exists', () => {
+  assert.deepEqual(Object.keys(identity.homeScreenNames).sort(), [...locales].sort());
+  assert.ok(identity.defaultLocale in identity.homeScreenNames);
+});
+
+test('listing text is NFC so Vietnamese diacritics count and match as typed', () => {
+  for (const locale of locales) {
+    const { title, subtitle, keywords, shortDescription } = identity.storeListings[locale];
+    for (const text of [title, subtitle, shortDescription, ...keywords, identity.homeScreenNames[locale]]) {
+      assert.equal(text, text.normalize('NFC'), `${locale}: ${text}`);
+    }
+  }
+});
+
+test('keywords are unique, trimmed and contain no separator', () => {
+  for (const locale of locales) {
+    const { keywords } = identity.storeListings[locale];
+    assert.equal(new Set(keywords.map(word => word.toLowerCase())).size, keywords.length, locale);
+    for (const word of keywords) {
+      assert.equal(word, word.trim());
+      assert.ok(!word.includes(','), word);
+    }
+  }
+});
+
+test('the store title starts with the name shown on the device, as Apple expects', () => {
+  for (const locale of locales) {
+    assert.ok(identity.storeListings[locale].title.startsWith(identity.homeScreenNames[locale]), locale);
+  }
+});
+
+test('app config localizes the home-screen name on both platforms and keeps the preview label', () => {
+  assert.deepEqual(resolveConfig('production'), {
+    name: 'Kinh Tạng Pāli',
+    locales: {
+      vi: { ios: { CFBundleDisplayName: 'Kinh Tạng Pāli' }, android: { app_name: 'Kinh Tạng Pāli' } },
+      en: { ios: { CFBundleDisplayName: 'Pali Canon' }, android: { app_name: 'Pali Canon' } },
+    },
+  });
+  const preview = resolveConfig('preview');
+  assert.equal(preview.name, 'Kinh Tạng Pāli Preview');
+  assert.equal(preview.locales.en.ios.CFBundleDisplayName, 'Pali Canon Preview');
+  assert.equal(preview.locales.vi.android.app_name, 'Kinh Tạng Pāli Preview');
+});

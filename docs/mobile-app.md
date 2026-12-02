@@ -291,6 +291,27 @@ archive còn `apps/mobile/package-lock.json`, assets của app, `src/lib/native`
 `.cache`, `node_modules` hoặc thông tin signing. Đây là thao tác cần thực hiện bằng
 tài khoản phát hành, không phải bằng chứng đã được CI chạy.
 
+## Tên ứng dụng và trang cửa hàng
+
+Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
+[`apps/mobile/app-identity.json`](../apps/mobile/app-identity.json):
+
+| Ngôn ngữ | Tên dưới biểu tượng | Tên trên App Store / Google Play |
+| --- | --- | --- |
+| Tiếng Việt (mặc định) | Kinh Tạng Pāli | Kinh Tạng Pāli: Nghe Kinh Phật |
+| Tiếng Anh | Pali Canon | Pali Canon: Buddhist Suttas |
+
+- **Tên dưới biểu tượng** đi theo ngôn ngữ của máy: `app.config.ts` sinh `locales`,
+  prebuild ghi `InfoPlist.strings` (iOS) và `values-b+<lang>/strings.xml` (Android).
+  Bản preview thêm chữ "Preview". Máy dùng ngôn ngữ khác: Android hiện tên mặc định
+  tiếng Việt; iOS thường lấy bản tiếng Anh vì vùng phát triển của project là `en`.
+- **Trang cửa hàng** (tên, phụ đề, từ khóa iOS, mô tả ngắn Google Play) **nhập tay**
+  trong App Store Connect và Play Console theo đúng tệp này. Tên trên cửa hàng phải
+  bắt đầu bằng tên dưới biểu tượng; `tests/unit/mobile-app-identity.test.ts` kiểm
+  điều đó cùng giới hạn ký tự (30 / 30 / 100 / 80) và chuẩn NFC.
+- Tên trên App Store chỉ đổi được khi nộp phiên bản mới, nên chốt trước lần nộp đầu.
+- Không đưa tên dịch giả bên thứ ba vào từ khóa: bản của họ chỉ là tầng tham khảo.
+
 ## Kiểm tra trước khi phát hành
 
 Tại `apps/mobile`:
