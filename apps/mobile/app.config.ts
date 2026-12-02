@@ -27,12 +27,18 @@ if (process.env.EAS_BUILD_PROFILE === 'production' && localHttp) {
 if (process.env.EAS_BUILD_PROFILE === 'production' && preview) {
   throw new Error('The production EAS profile must use the production app variant.');
 }
+// Store build number (Android versionCode, iOS CFBundleVersion) for local release builds;
+// each upload to App Store Connect or Google Play needs a higher one. EAS builds keep their remote counter.
+const buildNumber = Number(process.env.APP_BUILD_NUMBER ?? '1');
+if (!Number.isSafeInteger(buildNumber) || buildNumber < 1) {
+  throw new Error('APP_BUILD_NUMBER must be a positive integer.');
+}
 
 const config: ExpoConfig = {
   name: homeScreenName(identity.homeScreenNames[identity.defaultLocale as keyof typeof identity.homeScreenNames]),
   locales,
   slug: 'kinh-tang-pali',
-  version: '0.1.0',
+  version: '1.0.0',
   scheme: preview ? 'kinhtangpali-preview' : 'kinhtangpali',
   platforms: ['ios', 'android'],
   userInterfaceStyle: 'light',
@@ -41,6 +47,9 @@ const config: ExpoConfig = {
   backgroundColor: color('paper'),
   ios: {
     bundleIdentifier: applicationId,
+    // Publisher: CLOUDJET SOLUTIONS PTE. LTD., the team that publishes the StreamEntry apps.
+    appleTeamId: '7MBXZKYSY4',
+    buildNumber: String(buildNumber),
     supportsTablet: true,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
@@ -49,6 +58,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: applicationId,
+    versionCode: buildNumber,
     adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: color('accent') },
     blockedPermissions: ['android.permission.RECORD_AUDIO'],
   },
