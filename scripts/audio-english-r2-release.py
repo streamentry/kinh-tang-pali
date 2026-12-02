@@ -722,7 +722,7 @@ def run(args):
         if not isinstance(batch_uids, list) or not batch_uids or len(batch_uids) > RELEASE_BATCH_SIZE:
             raise ReleaseError("Resumable report has an invalid UID list")
         selected = []
-        ordered_pending = dict(all_pending_completed)
+        ordered_pending = {uid: (uid, row) for uid, row in all_pending_completed}
         for uid in batch_uids:
             if uid not in ordered_pending:
                 existing = sidecar_path(uid)
