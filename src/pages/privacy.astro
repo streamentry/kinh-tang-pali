@@ -1,0 +1,107 @@
+---
+/**
+ * Privacy policy for the website and the iOS / Android app.
+ *
+ * App Store Connect and Google Play both require a public privacy policy URL, and the
+ * store privacy forms ("App Privacy", "Data safety") must say the same thing as this page.
+ * Facts here are checked against the code, not assumed:
+ * - Google Analytics 4 is loaded by `src/layouts/Base.astro` on every page, including in the app.
+ * - Fonts and search index are self-hosted; audio MP3s come from Cloudflare R2.
+ * - The app keeps progress in on-device SQLite (`apps/mobile/src/storage.ts`) with no account
+ *   or upload; backups are files the reader exports themself (`docs/mobile-app.md`).
+ * If any of those change, update this page and the store forms together.
+ */
+import Base from '../layouts/Base.astro';
+
+const updated = '2026-12-02';
+const contact = 'tostreamentry@gmail.com';
+---
+<Base title="Quyền riêng tư · Kinh Tạng Pāli Việt" description="Website và ứng dụng Kinh Tạng Pāli thu thập dữ liệu gì, lưu ở đâu và bạn kiểm soát thế nào. Privacy policy in English.">
+  <main id="main-content" tabindex="-1" class="page credits-page privacy-page">
+    <p class="eyebrow">Quyền riêng tư</p>
+    <h1>Quyền riêng tư</h1>
+    <p class="lede">
+      Website và ứng dụng Kinh Tạng Pāli (iOS, Android) không có tài khoản, không bán dữ liệu
+      và không hiển thị quảng cáo. Trang này nói rõ phần dữ liệu ít ỏi được xử lý. Cập nhật
+      ngày <time datetime={updated}>{updated}</time>.
+    </p>
+
+    <section class="section-heading" aria-labelledby="privacy-device">
+      <h2 id="privacy-device">Dữ liệu chỉ nằm trên thiết bị của bạn</h2>
+    </section>
+    <p>
+      Ứng dụng lưu vị trí đọc, dấu trang và lịch sử nghe trong bộ nhớ riêng của app trên máy.
+      Dữ liệu này không được gửi đến máy chủ nào. Website lưu cỡ chữ và lựa chọn nghe (bản audio, tự chuyển bài) trong trình duyệt.
+      Gỡ ứng dụng hoặc xóa dữ liệu trình duyệt sẽ xóa các dữ liệu đó.
+    </p>
+    <p>
+      Khi bạn chủ động sao lưu, ứng dụng tạo một tệp JSON (địa chỉ bài, tiêu đề, vị trí, thời
+      điểm) và bạn tự chọn nơi lưu hoặc người nhận qua bảng chia sẻ của hệ điều hành.
+      Ứng dụng không xin quyền micro, vị trí, danh bạ hay ảnh, và không gửi thông báo.
+    </p>
+
+    <section class="section-heading" aria-labelledby="privacy-analytics">
+      <h2 id="privacy-analytics">Thống kê truy cập</h2>
+    </section>
+    <p>
+      Mỗi trang, kể cả khi mở trong ứng dụng, dùng Google Analytics để đếm lượt xem trang. Google
+      nhận địa chỉ trang, thông tin trình duyệt / thiết bị, vị trí ước lượng theo địa chỉ IP và
+      một mã định danh ngẫu nhiên lưu trong cookie. Chúng tôi chỉ dùng số liệu tổng hợp để biết
+      bài nào được đọc và trang nào cần sửa; không gắn với danh tính, không dùng cho quảng cáo.
+      Google xử lý dữ liệu theo <a href="https://policies.google.com/privacy" rel="noopener noreferrer">chính sách của Google</a>.
+      Bạn có thể chặn bằng trình chặn theo dõi của trình duyệt.
+    </p>
+
+    <section class="section-heading" aria-labelledby="privacy-hosting">
+      <h2 id="privacy-hosting">Máy chủ phục vụ nội dung</h2>
+    </section>
+    <p>
+      Trang web được GitHub Pages phục vụ; tệp audio MP3 được Cloudflare R2 phục vụ. Như mọi máy
+      chủ web, hai dịch vụ này nhận địa chỉ IP và thông tin yêu cầu để gửi nội dung và có thể ghi
+      log kỹ thuật theo chính sách riêng của họ. Font chữ và chỉ mục tìm kiếm nằm ngay trên site.
+    </p>
+
+    <section class="section-heading" aria-labelledby="privacy-contact">
+      <h2 id="privacy-contact">Liên hệ</h2>
+    </section>
+    <p>
+      Câu hỏi hoặc yêu cầu về quyền riêng tư: <a href={`mailto:${contact}`}>{contact}</a>.
+      Nội dung kinh văn không dành riêng cho trẻ em, và chúng tôi không cố ý thu thập dữ liệu
+      của trẻ em. Khi chính sách thay đổi, ngày cập nhật ở đầu trang sẽ đổi theo.
+    </p>
+
+    <section class="section-heading" aria-labelledby="privacy-en" lang="en">
+      <h2 id="privacy-en">Privacy policy (English)</h2>
+    </section>
+    <div lang="en">
+      <p>
+        The Kinh Tạng Pāli website and its iOS / Android app (“Pali Canon” on English devices) have
+        no accounts, sell no data and show no ads. Last updated <time datetime={updated}>{updated}</time>.
+      </p>
+      <p>
+        <strong>On your device only.</strong> The app stores reading positions, bookmarks and listening
+        history in its private on-device storage; none of it is sent to any server. The website keeps
+        your text size and listening choices (audio version, auto-advance) in your browser. Uninstalling the app or clearing browser data removes it.
+        A backup is a JSON file you export yourself and share wherever you choose. The app requests no
+        microphone, location, contacts or photo access and sends no notifications.
+      </p>
+      <p>
+        <strong>Analytics.</strong> Every page, including inside the app, uses Google Analytics to count
+        page views. Google receives the page address, browser / device details, approximate location
+        derived from the IP address and a random identifier stored in a cookie. We use only aggregate
+        figures to see which texts are read and what needs fixing; they are not linked to your identity
+        or used for advertising. Google processes this data under
+        <a href="https://policies.google.com/privacy" rel="noopener noreferrer">its privacy policy</a>.
+      </p>
+      <p>
+        <strong>Hosting.</strong> Pages are served by GitHub Pages and audio files by Cloudflare R2. Like
+        any web server they receive your IP address and request details to deliver content and may keep
+        technical logs under their own policies. Fonts and the search index are self-hosted.
+      </p>
+      <p>
+        <strong>Contact.</strong> Privacy questions or requests: <a href={`mailto:${contact}`}>{contact}</a>.
+        The service is not directed at children and we do not knowingly collect children’s data.
+      </p>
+    </div>
+  </main>
+</Base>
