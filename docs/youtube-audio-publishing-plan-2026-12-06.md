@@ -1,0 +1,114 @@
+# YouTube publishing plan for Vietnamese and English sutta audio
+
+Research date: 2026-12-06. Repository baseline: `162c13ece`. This document defines the rollout, starting with a local inventory and ending with a reconciled public catalog.
+
+## Pilot evidence — 2026-12-06
+
+Four videos are public and reconciled. The exact video IDs and local evidence are in the ignored `audio/youtube/progress.json` and per-track `upload.json` records.
+
+- On 2026-12-06, the editor instructed the project to publish all registered Vietnamese and English audio on YouTube. This authorizes the project action; it does not change upstream license declarations or constitute written permission from third-party rights holders.
+- The OAuth client remains in Google Cloud Testing. The configured test account refreshed authorization successfully, and the API confirmed the intended channel.
+- [SN 1.5](https://www.youtube.com/watch?v=qY_ipjGJEQk) uses the registered CC0 cover.
+- [DN 1](https://www.youtube.com/watch?v=zx_vucsiJAE) uses the project title card because its registered cover is CC BY-SA. It is 1.79 hours long.
+- [DN 4](https://www.youtube.com/watch?v=0ACsZAos1aU) uses its attributed CC BY cover.
+- [MN 26 original](https://www.youtube.com/watch?v=B7AOl_PPWKg) uses its registered CC0 cover.
+- YouTube reports processing complete, a custom thumbnail, one matching playlist item, and public video/playlist status for each. Real Chrome playback checks found the media element advancing with no player error for these four videos. The browser check used an autoplay test flag; it does not establish normal autoplay behavior, audible human review, or spoken-content accuracy.
+- The exact temporary MP4 and thumbnail were removed after final API readbacks for every completed video. Source MP3s and site audio registrations were not changed. Human audio review remains pending.
+- The inventory audit found 3,763 video tracks whose registered cover is CC0, public domain, or CC BY. For the remaining 7,634 tracks, the renderer uses the project's original `youtube-title-card-v1` artwork instead of embedding a CC BY-SA or unasserted image. Counts are per video track; the same sutta cover can serve multiple editions.
+- English video titles now prefer the project's `englishTitle` metadata. When no English title exists, the renderer uses the Pāli title and UID rather than inventing a translation.
+
+This is 4 of 11,397 fully reconciled inventory tracks. Keep the English source at `NOASSERTION`; the editor's destination instruction is internal authorization, not written permission from a translator or source publisher. Human audio review remains pending.
+
+## 1. Scope and channel structure
+
+Publish one landscape video for each registered audio version of each sutta across DN, MN, SN, AN and KN. Use the existing MP3s unchanged as inputs. Combine the registered parts of a long reading into one continuous video unless a verified YouTube limit requires splitting it. Preserve every part, in order, and use the same sutta URL on every resulting video. Preserve the website's existing audio and listening review status.
+
+| Local export | Logical tracks | MP3 files and parts | Hours |
+| --- | ---: | ---: | ---: |
+| Vietnamese | 6,695 | 6,854 | 533.75 |
+| English | 4,702 | 4,759 | 212.43 |
+| Total | 11,397 | 11,613 | 746.18 |
+
+These are measured snapshots from the ordered USB manifests under `audio/usb-export/`. The Vietnamese count includes 6,137 standard readings and 558 DN/MN audience versions. The English count excludes 1,435 catalog texts without eligible English prose, all in KN. The longest combined readings in these exports are about 6 h 6 min in Vietnamese and 2 h 41 min in English. Refresh the inventory against the current repository before production.
+
+Use one project channel initially. Organize it into Vietnamese and English sections with collection playlists and separate DN/MN Vietnamese playlists for children, adults and older adults. This gives 16 base playlists. Add focused group playlists for long collections using the pinned [navigation tree](navigation.md) and reuse the same video IDs. Prioritize useful entry points such as SN 22, AN by book and KN by work. Use collection or group catalog order, including range UIDs and gaps in English KN. If a top-level playlist grows unwieldy or hits a platform limit, shard by traditional group and link to the group playlists from the collection description or channel section. Avoid one giant bilingual playlist.
+
+| Playlist example | What belongs there |
+| --- | --- |
+| Trường Bộ (DN) · Kinh văn Việt 2026 | Vietnamese standard DN recordings |
+| Trung Bộ (MN) · Diễn giải cho người lớn tuổi | Vietnamese MN older adult versions |
+| Tương Ưng Bộ (SN) · Kinh văn Việt 2026 | Vietnamese standard SN recordings |
+| Majjhima Nikāya · English Audio | English MN recordings |
+| Khuddaka Nikāya · Available English Audio | The 916 eligible KN recordings in the snapshot |
+
+## 2. Build the inventory and rights record
+
+Create a network-free inventory from the catalog and current registrations in `content/audio/` and `content/audio/en/`. Reuse the website's audio resolver and eligibility rules so stale sidecars, unpublished audience versions and missing English prose are surfaced explicitly. Compare the exact UID and version set with the USB manifests. For each part, verify byte count and SHA-256 against its registration, including multipart tracks whose top-level hash describes the assembly. If a cache file is missing, recover the exact registered object using its existing R2 URL and verify it before rendering. Record exclusions, duplicates and blocked assets with reasons.
+
+Join `(collection, uid)` to [the sutta cover registry](../source/sutta-covers.json). It has 6,137 entries, of which 4,194 carry a CC BY-SA variant. It records local file, image hash, credit, source, license and composition notes. Use a matching CC0, public-domain, or CC BY cover with attribution. For CC BY-SA or unasserted covers, use the project's original `youtube-title-card-v1` artwork instead; do not embed the unresolved cover in the video. Record the actual artwork hash and treatment for every render. The title card is drawn by the renderer, carries the repository's MIT code attribution, and makes no claim that it depicts a historical scene. The separate [visual assets registry](../source/visual-assets.json) marks the Minh Tuệ painting as `NOASSERTION`; never use it without a separate rights basis.
+
+Maintain a YouTube-specific source rights record for both languages. Check Vietnamese project text, audience prose and any third-party material actually narrated. For English, resolve provenance per track. Credit Bhikkhu Sujato as translator where his text is used, SuttaCentral/Bilara as its source, and the Kinh Tạng Pāli project for its published English fills and audio edition. The [English release decision](editorial-decisions-2026-11-29-english-audio-release.md) covers the existing R2 destination. Its [source rights packet](audio-english-approval-packet-20261127.md) records the project's `NOASSERTION` for the pinned edition and distinguishes source publication records from SuttaCentral's AI-use request. Record the basis for redistribution on YouTube before sending the affected media, including private uploads. Potentially eligible project-only tracks may proceed through their own rights checks. Use the YouTube license setting supported by the rights record for the actual video. [YouTube Terms](https://www.youtube.com/t/terms) · [YouTube license options](https://support.google.com/youtube/answer/2797468)
+
+## 3. Render from MP3 and repository images
+
+1. Build an FFmpeg renderer with one deterministic template per language, with clear edition labels and a consistent visual hierarchy. Use the matching cleared cover or documented fallback, the verified title and UID, and a compact credit treatment. Check letter spacing, Vietnamese diacritics, Pāli diacritics, contrast and title truncation on a phone and TV. An illustrative image should never be captioned as a historical photograph of a scene from the sutta.
+2. Start narration immediately. Keep the MP3 sequence, original pauses and pace. Decode multipart assets in registered order and join the decoded audio on a continuous timeline without inserting extra gaps. Encode the delivery audio once, with no music, voice regeneration, or speech-based edits.
+3. Pilot 1920×1080, 16:9, 24 or 30 fps, H.264 progressive, yuv420p, MP4 fast start, AAC-LC at 48 kHz. Start with 128 kb/s for mono speech. Use quality-based video encoding and measure real output sizes and processing time. Keep a matching JPEG thumbnail with a readable title and edition label. [YouTube encoding guidance](https://support.google.com/youtube/answer/1722171) · [Thumbnail API](https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set)
+4. Probe the MP4 for channel layout, duration, stream types and dimensions. Test start, middle, end and multipart seams on pilot renders. Validate timestamps from registered part durations or measured section boundaries. For manual YouTube chapters use `00:00`, at least three ascending entries and segments of at least ten seconds. Provide captions when source text and verified timing are available. Do not invent timing or assume platform-generated captions are accurate. [YouTube chapters](https://support.google.com/youtube/answer/9884579)
+5. Render to an approved scratch volume with a measured free-space floor and a small rolling buffer. The source exports already take 53.73 GB of MP3 payload. At an illustrative combined bitrate of 1 Mb/s, retaining all videos would take about 336 GB before overhead. Measure the pilot and extrapolate by collection. Keep original inputs, reproducible render recipes and audit records. Free verified temporary outputs in batches after YouTube processes them. Keep all media outside Git.
+
+## 4. Titles, descriptions and links
+
+Derive titles from the current published text and metadata. Use a verified English title for English videos. If one is unavailable, use the published Pāli title plus UID and an English edition label. Keep the sutta title and UID prominent, and distinguish audience explanations in both title and thumbnail. Use `vi` or `en` in the video's language and audio language fields as supported by the API. Check the selected category against the channel's available categories. Validate title and description against API limits, including UTF-8 byte length. [Video resource fields](https://developers.google.com/youtube/data/reference/rest/v3/videos)
+
+| Edition | Title template |
+| --- | --- |
+| Vietnamese standard | `{Vietnamese title} ({UID}) · Kinh văn Việt 2026` |
+| Vietnamese children | `{Vietnamese title} ({UID}) · Diễn giải cho trẻ em` |
+| Vietnamese adults | `{Vietnamese title} ({UID}) · Diễn giải cho người trưởng thành` |
+| Vietnamese older adults | `{Vietnamese title} ({UID}) · Diễn giải cho người lớn tuổi` |
+| English | `{English title} ({UID}) · English Audio` |
+
+Example English description structure:
+
+> Listen to the English translation of {title} ({UID}), from the {collection name}.
+>
+> Read and compare the sutta: https://streamentry.github.io/kinh-tang-pali/sutta/sn/sn13.9/
+>
+> Continue listening: {matching playlist URL}
+>
+> {Verified translator, source and project credits for this recording.}
+>
+> Narration generated with Gemini text-to-speech.
+>
+> Image: {work} by {author}, {source URL}, {license URL}. {Changes, if any.}
+
+Use the project site's route builder and catalog UID for every URL. Verify the public response, canonical URL and page identity for every distinct sutta during implementation, with a cached result for versions sharing that page. The example route above follows the repository's [reader route](../src/pages/sutta/%5Bcollection%5D/%5Buid%5D.astro) and [site configuration](../astro.config.mjs). Live verification of the example was unavailable in the research tool. Put the canonical sutta URL near the top of the description. Enable the channel's advanced features and test the actual link on YouTube desktop and mobile. [YouTube external links](https://support.google.com/youtube/answer/13748639)
+
+Keep descriptions specific to the text, using a published synopsis if one exists and clearly labeling the edition being read. Use a few relevant search terms and spelling variants. Measure YouTube Search impressions, CTR, watch time and playlist continuation. If the site already has appropriate analytics, track visits from YouTube separately. The backlink is chiefly a reading and source verification path. Base discoverability work on accurate titles, descriptions and useful playback. [How YouTube Search works](https://support.google.com/youtube/answer/16090438)
+
+## 5. Upload through the YouTube Data API
+
+- Use channel owner OAuth 2.0. Configure scopes from the endpoints used for uploads, video updates and playlists. Store tokens in a protected local credential store. Verify `channels.list(mine=true)` returns the configured channel ID before any write. Confirm the channel can upload long videos and use custom thumbnails and clickable description links. [API authorization](https://developers.google.com/youtube/data/guides/authentication)
+- Define an explicit audience decision per edition. The children's explanations are intentionally directed at children and should be treated as made for kids unless the channel owner documents a different classification supported by YouTube's criteria. Verify `selfDeclaredMadeForKids` and the effective audience. Describe the synthetic narration in every description and use `status.containsSyntheticMedia` for realistic synthetic content as applicable. Save the write response and verify the viewer label or Studio setting in the pilot. Google documents that `videos.list` does not return the synthetic disclosure field. [Audience guidance](https://support.google.com/youtube/answer/9528076) · [Synthetic content disclosure](https://support.google.com/youtube/answer/14328491) · [Video status fields](https://developers.google.com/youtube/data/reference/rest/v3/videos#status.containsSyntheticMedia)
+- Give each edition one durable identity keyed by channel, collection, UID, language and version. Track audio, cover, render and metadata hashes separately so description fixes can update the existing video. Keep a local SQLite ledger with request intent, resumable session and byte offset, video ID, processing status, playlist item IDs, visibility, failures and verification times. Keep session URLs and OAuth tokens out of routine logs.
+- Use `videos.insert` in private mode with subscriber notifications disabled for bulk backfill. Resume a failed transfer using the same session and server offset. On an unknown completion, reconcile against the channel's uploads playlist and an item code in the video's metadata before initiating a new upload. If still ambiguous, quarantine the job for Studio review. Reconcile playlist inserts by video ID and playlist ID before retrying. Retry transient network, rate and server errors with bounded backoff. Stop for quota, revoked credentials, wrong channel, claims or policy errors. [Resumable uploads](https://developers.google.com/youtube/data/guides/using_resumable_upload_protocol) · [Playlist insertion](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert)
+- After processing, apply thumbnails, captions where available and playlist membership in catalog order. Read back what the API exposes, verify Studio copyright checks and public playback, and schedule or promote the approved batch. A failed metadata operation should resume that operation using the stored ID. For a published mistake, make that video private while repairing it. Require explicit operator action to delete or replace a published video.
+
+### Capacity
+
+Google's current default is 100 `videos.insert` calls/day, plus 10,000 units/day for other methods. `thumbnails.set`, `playlistItems.insert`, and `videos.update` each cost 50 units, so the current private-then-public workflow uses about 150 write units per track plus read calls. Start at 25 videos/day (about 3,750 write units plus reads); 11,397 tracks take at least 456 days at that rate. A later increase to 50/day would use about 7,500 write units plus reads and take at least 228 days, if the actual project and channel limits allow it. Check Cloud quota usage before increasing. [Quota calculator](https://developers.google.com/youtube/data/determine_quota_cost) · [Audits and quota](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits) · [API revision history](https://developers.google.com/youtube/data/revision_history) · [Channel upload limits](https://support.google.com/youtube/answer/10383400) · [Long video limits](https://support.google.com/youtube/answer/71673)
+
+Google's OAuth documentation says refresh tokens issued to an External app in Testing expire after seven days for scopes beyond basic profile access. This project uses the YouTube write scope. The editor has been asked whether to keep Testing and reauthorize weekly or complete Branding and move toward Production. The client JSON used for the successful uploads is currently missing from its previous Downloads path; the batch runner stops until the user restores the local file. It must not retry uploads with another identity. [OAuth token lifetime](https://developers.google.com/identity/protocols/oauth2)
+
+## 6. Rollout and finish criteria
+
+| Phase | Work | Evidence to advance |
+| --- | --- | --- |
+| Inventory | Freeze source and target channel config. Produce the manifest, rights queue, URL audit and proposed playlist order. | All current registrations accounted for, exact part identities, deterministic filenames and titles, documented rights holds. |
+| Private pilot | Pick roughly 12 rights-cleared examples covering both languages, all five collections where eligible, all four Vietnamese versions, multipart, short and long readings, and a range UID. | Every pilot renders, processes, plays and seeks correctly. A simulated interrupted transfer and playlist write reconcile without duplicates. Check mobile readability, credits, disclosure and audience settings. |
+| Public pilot | Release a small batch and test it signed out. | Every pilot video lands on its own correct sutta, both languages are easy to find, playlist positions match the manifest, and each approved visibility change is confirmed. Review Studio for claims or restrictions. |
+| Scale | Start at 10–25 uploads/day if channel limits allow. Stage by collection and edition with a rolling render buffer. Increase only after multiple clean batches and observed stable processing. | Pause on a claim, a wrong link or audio track, repeated unexplained processing failures, or a playlist mismatch. Fix the root cause before the next batch. |
+| Close | Compare the complete manifest with YouTube video and playlist readbacks. | Every eligible and cleared edition has the intended public video, working sutta link, correct playlist position and recorded technical verification. List held items separately and keep the all-audio objective open while any in-scope track remains held. Human listening stays pending until someone actually reviews the recording. |
+
+At this scale the main downside is a channel filled with interchangeable uploads. Test whether a listener can find an exact sutta, choose the intended edition, follow the source link, and continue listening in order. Use meaningful images and clear edition labels. Avoid repeated promotional comments, duplicate videos and misleading metadata. Treat this as an accessibility library and budget for zero monetization revenue. YouTube's spam rules and Partner Program standards are separate. [Spam policy](https://support.google.com/youtube/answer/2801973) · [Monetization policies](https://support.google.com/youtube/answer/1311392)
