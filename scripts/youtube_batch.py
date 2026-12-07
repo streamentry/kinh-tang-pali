@@ -339,6 +339,15 @@ def main():
             raise SystemExit("Another YouTube batch owns the singleton lock.")
         for key in requested:
             track = rows[key]
+            if completed_track(track, progress):
+                result = upload_one(track, args, rights)
+                progress["tracks"][key] = result
+                write_private(PROGRESS_PATH, progress)
+                print(json.dumps(result, ensure_ascii=False), flush=True)
+                continue
+            used_today, quota_date = uploads_in_current_quota_day(progress)
+            if used_today >= DAILY_UPLOAD_CAP:
+                raise SystemExit(f"Internal daily upload cap ({DAILY_UPLOAD_CAP}) reached for {quota_date} Pacific Time; remaining tracks stay queued.")
             status, reason = cover_status(track)
             if status == "hold":
                 progress["tracks"][key] = {"status": "held", "reason": reason, "updated_at": now()}
