@@ -188,6 +188,8 @@ def upload_one(track, args, rights):
     render = read_json(render_path, None)
     if not render or render.get("track", {}).get("key") != track["key"]:
         raise RuntimeError(f"Render evidence is missing or mismatched for {track['key']}.")
+    if render.get("track") != track:
+        raise RuntimeError(f"Render source/metadata changed since preflight for {track['key']}; preserve it and refresh the inventory.")
     state = read_json(state_path, {})
     if not state.get("video_id") and not (folder / "video.mp4").is_file():
         raise RuntimeError(f"No local video exists for a track without a saved YouTube ID: {track['key']}.")
