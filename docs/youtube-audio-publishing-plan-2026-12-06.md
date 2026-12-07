@@ -4,7 +4,7 @@ Research date: 2026-12-06. Repository baseline: `162c13ece`. This document defin
 
 ## Rollout evidence — 2026-12-07
 
-Twenty-five videos are public and reconciled. The exact video IDs, hashes, playlists, and cleanup records are in the ignored `audio/youtube/progress.json` and per-track `upload.json` files.
+Twenty-five videos are public and reconciled. The text-only [publication index](youtube-audio-publication-index-2026-12.json) records each video and playlist URL, title, full description, sutta link, artwork/source basis, verification status, and pending listening review. Rebuild it from the local verified ledgers with `python3 scripts/youtube_publication_index.py`. The ignored `audio/youtube/progress.json` and per-track `upload.json` retain operational state; no media or credentials are in Git.
 
 - On 2026-12-06, the editor instructed the project to publish all registered Vietnamese and English audio on YouTube. This authorizes the project action; it does not change upstream license declarations or constitute written permission from third-party rights holders.
 - The OAuth client remains in Google Cloud Testing. The configured test account refreshed authorization successfully on 2026-12-07, and the API confirmed the intended channel.
