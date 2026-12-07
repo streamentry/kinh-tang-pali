@@ -22,7 +22,7 @@ Twenty-five videos are public and reconciled. The text-only [publication index](
 
 The 25 completed tracks are 6 standard Vietnamese readings, 5 children's versions, 5 adult versions, 5 older-adult versions, and 4 English readings: DN 23, MN 1, SN 1, AN 0, KN 0. This is 25 of 11,397 tracks; 11,372 remain. Keep the English source at `NOASSERTION`; the editor's destination instruction is internal authorization, not written permission from a translator or source publisher. Human audio review remains pending.
 
-The current 25-video daily batch cap is reached. Resume after the next YouTube quota reset. The batch runner now counts completed records against the Pacific-time quota day and refuses to exceed the cap; a one-track attempt after the 25th video stopped locally before any API request.
+The current 25-video daily batch cap is reached. Resume after the next YouTube quota reset. The batch runner counts completed records against the Pacific-time quota day and refuses to exceed the cap; an attempted 26th video stopped locally before any API request. The next 10-track batch is preflighted: 11 registered MP3 parts match bytes and SHA-256, including three exact R2 objects fetched where the USB copy did not match. No new TTS was generated. The ignored `audio/youtube/next-batch-plan.json` records the planned keys and reset time.
 
 ## 1. Scope and channel structure
 

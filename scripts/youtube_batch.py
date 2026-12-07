@@ -6,12 +6,13 @@ import json
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, time as clock_time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from youtube_auth import write_private
 from youtube_render import ROOT, WORK, sha256
+from youtube_upload import EDITIONS, playlist_spec, video_title
 
 RIGHTS_PATH = WORK / "youtube-rights.json"
 PROGRESS_PATH = WORK / "progress.json"
@@ -230,6 +231,7 @@ def main():
     parser.add_argument("--poll-seconds", type=int, default=30)
     parser.add_argument("--max-processing-minutes", type=int, default=90)
     parser.add_argument("--audit-only", action="store_true", help="Write a local rights/hold inventory without rendering or uploading.")
+    parser.add_argument("--plan-only", action="store_true", help="Plan the next sequential batch without publishing.")
     parser.add_argument("--publish", action="store_true", help="Required acknowledgement that eligible videos will be public.")
     args = parser.parse_args()
     if args.limit < 1 or args.limit > DAILY_UPLOAD_CAP:
@@ -244,30 +246,28 @@ def main():
         write_private(WORK / "rights-audit.json", audit)
         print(json.dumps({k: audit[k] for k in ("tracks", "registered_covers", "project_title_cards", "image_holds")}))
         return
-    if not args.client or not args.channel:
-        raise SystemExit("Publishing requires the OAuth desktop client JSON and channel ID.")
-    if not args.publish:
-        raise SystemExit("Pass --publish to explicitly authorize public visibility for this batch.")
-    if not args.client.is_file():
-        raise SystemExit("OAuth desktop client JSON was not found.")
     progress = read_json(PROGRESS_PATH, {"schema": 1, "channel": args.channel, "tracks": {}})
-    if progress.get("channel") != args.channel:
+    channel_id = args.channel or progress.get("channel")
+    if not channel_id:
+        token_path = WORK / "oauth-token.json"
+        channel_id = read_json(token_path, {}).get("channel_id") if token_path.exists() else None
+    if not channel_id:
+        raise SystemExit("A channel ID is needed to plan the next batch.")
+    if progress.get("channel") and progress.get("channel") != channel_id:
         raise SystemExit("Progress ledger belongs to a different channel.")
+    progress["channel"] = channel_id
     for track in inventory["tracks"]:
         completed_track(track, progress)
     used_today, quota_date = uploads_in_current_quota_day(progress)
     remaining_today = max(0, DAILY_UPLOAD_CAP - used_today)
-    if remaining_today == 0:
-        raise SystemExit(f"Internal daily upload cap ({DAILY_UPLOAD_CAP}) reached for {quota_date} Pacific Time.")
     rows = {track["key"]: track for track in inventory["tracks"]}
     requested = args.keys
     if not requested:
         requested = [track["key"] for track in inventory["tracks"]
-                     if not completed_track(track, progress)][:min(args.limit, remaining_today)]
+                     if not completed_track(track, progress)][:args.limit]
         if not requested:
             print(json.dumps({"status": "all-inventory-tracks-reconciled", "tracks": len(inventory["tracks"])}))
             return
-        print(json.dumps({"selected_keys": requested}, ensure_ascii=False), flush=True)
     missing = [key for key in requested if key not in rows]
     if missing:
         raise SystemExit(f"Keys are not in the current inventory: {', '.join(missing)}")
@@ -276,6 +276,52 @@ def main():
     if len(requested) > args.limit:
         raise SystemExit("Explicit key count exceeds the daily batch limit.")
     pending_requested = [key for key in requested if not completed_track(rows[key], progress)]
+    if args.plan_only:
+        current_quota_date = quota_date
+        quota_date = current_quota_date if remaining_today else current_quota_date + timedelta(days=1)
+        reset_date = current_quota_date + timedelta(days=1) if remaining_today else quota_date
+        reset_at = datetime.combine(reset_date, clock_time.min, PACIFIC).astimezone(timezone.utc)
+        plan = {
+            "schema": 1, "generated_at": now(), "channel_id": channel_id,
+            "inventory_tracks": len(inventory["tracks"]),
+            "completed_tracks": sum(completed_track(t, progress) for t in inventory["tracks"]),
+            "uploads_logged_in_current_quota_day": used_today,
+            "daily_upload_cap": DAILY_UPLOAD_CAP,
+            "quota_date_pacific": quota_date.isoformat(),
+            "next_reset_utc": reset_at.isoformat(),
+            "tracks": [],
+        }
+        for key in pending_requested:
+            track = rows[key]
+            plan["tracks"].append({
+                "key": key, "title": video_title(track, EDITIONS[track["edition"]]),
+                "uid": track["uid"], "collection": track["collection"],
+                "edition": track["edition"], "language": track["language"],
+                "sutta_url": track["suttaUrl"],
+                "playlist_title": playlist_spec(track)["title"],
+                "duration_minutes": round(sum(p["duration_seconds"] for p in track["parts"]) / 60, 2),
+                "registered_parts": len(track["parts"]),
+                "registered_bytes": sum(p["bytes"] for p in track["parts"]),
+                "artwork_plan": cover_status(track)[0],
+                "source_kinds": track["sourceKinds"],
+                "text_rights_note": source_basis(track),
+                "review_status": track.get("reviewStatus", "pending"),
+            })
+        write_private(WORK / "next-batch-plan.json", plan)
+        print(json.dumps({"status": "planned-only", "tracks": len(plan["tracks"]),
+                          "quota_date_pacific": plan["quota_date_pacific"],
+                          "next_reset_utc": plan["next_reset_utc"],
+                          "output": str(WORK / "next-batch-plan.json")}, ensure_ascii=False))
+        return
+
+    if not args.client or not channel_id:
+        raise SystemExit("Publishing requires the OAuth desktop client JSON and channel ID.")
+    if not args.publish:
+        raise SystemExit("Pass --publish to explicitly authorize public visibility for this batch.")
+    if not args.client.is_file():
+        raise SystemExit("OAuth desktop client JSON was not found.")
+    if remaining_today == 0:
+        raise SystemExit(f"Internal daily upload cap ({DAILY_UPLOAD_CAP}) reached for {quota_date} Pacific Time.")
     if len(pending_requested) > remaining_today:
         raise SystemExit(f"Only {remaining_today} video slots remain for {quota_date} Pacific Time.")
     print(json.dumps({"quota_date_pacific": quota_date.isoformat(),
