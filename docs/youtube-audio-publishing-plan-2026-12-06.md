@@ -14,6 +14,7 @@ Twenty-five videos are public and reconciled. The text-only [publication index](
 - [MN 26 original](https://www.youtube.com/watch?v=B7AOl_PPWKg) uses its registered CC0 cover.
 - The other 21 videos cover DN 1–5 audience editions, DN 1–4 English editions, and the standard Vietnamese editions of DN 2 and DN 3. Playlists separate collection and version.
 - YouTube reports processing complete, a custom thumbnail, one matching playlist item, and public video/playlist status for each. Real Chrome playback checks found the media element advancing with no player error for these four videos. The browser check used an autoplay test flag; it does not establish normal autoplay behavior, audible human review, or spoken-content accuracy.
+- A read-only reconciliation on 2026-12-07 checked all 25 remote videos, 7 playlists, 25 playlist items, and 7 distinct sutta routes. Titles, descriptions, audience flags, public visibility, playlist membership/order, thumbnail presence, and local render deletion all passed.
 - A signed-out browser inspection of the SN 1.5 description found its canonical sutta URL as a clickable YouTube redirect to the exact reader route. The English-locale YouTube page also displayed “Auto-dubbed” and “Synopsis by Gemini” UI labels; those are platform UI, not text in the uploaded description or video. No dubbing or synopsis feature was enabled or authored by the project.
 - The exact temporary MP4 and thumbnail were removed after final API readbacks for every completed video. Source MP3s and site audio registrations were not changed. Human audio review remains pending.
 - The inventory audit found 3,763 video tracks whose registered cover is CC0, public domain, or CC BY. For the remaining 7,634 tracks, the renderer uses the project's original `youtube-title-card-v1` artwork instead of embedding a CC BY-SA or unasserted image. Counts are per video track; the same sutta cover can serve multiple editions.
@@ -23,6 +24,14 @@ Twenty-five videos are public and reconciled. The text-only [publication index](
 The 25 completed tracks are 6 standard Vietnamese readings, 5 children's versions, 5 adult versions, 5 older-adult versions, and 4 English readings: DN 23, MN 1, SN 1, AN 0, KN 0. This is 25 of 11,397 tracks; 11,372 remain. Keep the English source at `NOASSERTION`; the editor's destination instruction is internal authorization, not written permission from a translator or source publisher. Human audio review remains pending.
 
 The current 25-video daily batch cap is reached. Resume after the next YouTube quota reset. The batch runner counts completed records against the Pacific-time quota day and refuses to exceed the cap; an attempted 26th video stopped locally before any API request. The next 10-track batch is preflighted: 11 registered MP3 parts match bytes and SHA-256, including three exact R2 objects fetched where the USB copy did not match. No new TTS was generated. The ignored `audio/youtube/next-batch-plan.json` records the planned keys and reset time.
+
+After each batch, reconcile live API state and regenerate the committed publication index:
+
+```bash
+python3 scripts/youtube_reconcile.py --client <desktop-client.json> \
+  --channel UC6CbNyyPUk8qxAKAVaFVoQA --check-pages
+python3 scripts/youtube_publication_index.py
+```
 
 ## 1. Scope and channel structure
 
