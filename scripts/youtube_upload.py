@@ -88,6 +88,21 @@ def video_description(track, edition, artwork, playlist_id):
     return "\n".join(lines)
 
 
+def video_title(track, edition):
+    suffix = f" ({track['uid'].upper()}) · {edition}"
+    available = 100 - len(suffix)
+    base = track["title"].strip()
+    if len(base) > available:
+        head = base[:available - 1]
+        if " " in head:
+            head = head.rsplit(" ", 1)[0]
+        base = head.rstrip(" ,;:—–-") + "…"
+    title = base + suffix
+    if len(title) > 100:
+        raise SystemExit("Video title cannot fit its UID and edition within YouTube's 100-character limit.")
+    return title
+
+
 def list_playlist_items(session, playlist_id, video_id=None, *, wait_for_item=False):
     delays = (0, 1, 2, 4, 8, 15, 30) if (video_id or wait_for_item) else (0, 1, 2, 4, 8)
     for delay in delays:
@@ -388,8 +403,7 @@ def main():
     session = requests.Session()
     session.headers["Authorization"] = f"Bearer {token['access_token']}"
     edition = EDITIONS[track["edition"]]
-    suffix = f" ({track['uid'].upper()}) · {edition}"
-    title = track["title"][:100 - len(suffix)].rstrip() + suffix
+    title = video_title(track, edition)
     ledger = folder / "upload.json"
     with (WORK / "upload.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

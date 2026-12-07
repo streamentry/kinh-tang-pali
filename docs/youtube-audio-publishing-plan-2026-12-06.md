@@ -17,6 +17,7 @@ Twenty-five videos are public and reconciled. The exact video IDs, hashes, playl
 - The exact temporary MP4 and thumbnail were removed after final API readbacks for every completed video. Source MP3s and site audio registrations were not changed. Human audio review remains pending.
 - The inventory audit found 3,763 video tracks whose registered cover is CC0, public domain, or CC BY. For the remaining 7,634 tracks, the renderer uses the project's original `youtube-title-card-v1` artwork instead of embedding a CC BY-SA or unasserted image. Counts are per video track; the same sutta cover can serve multiple editions.
 - English video titles now prefer the project's `englishTitle` metadata. When no English title exists, the renderer uses the Pāli title and UID rather than inventing a translation.
+- The YouTube 100-character limit is handled by truncating long titles at a word boundary with an ellipsis while preserving the UID and edition. Titles for the four public DN English videos were updated and API-read back after this rule was added.
 
 The 25 completed tracks are 6 standard Vietnamese readings, 5 children's versions, 5 adult versions, 5 older-adult versions, and 4 English readings: DN 23, MN 1, SN 1, AN 0, KN 0. This is 25 of 11,397 tracks; 11,372 remain. Keep the English source at `NOASSERTION`; the editor's destination instruction is internal authorization, not written permission from a translator or source publisher. Human audio review remains pending.
 
