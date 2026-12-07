@@ -219,6 +219,9 @@ def main():
         raise SystemExit("Pass --publish to explicitly authorize public visibility for this batch.")
     if not args.client.is_file():
         raise SystemExit("OAuth desktop client JSON was not found.")
+    progress = read_json(PROGRESS_PATH, {"schema": 1, "channel": args.channel, "tracks": {}})
+    if progress.get("channel") != args.channel:
+        raise SystemExit("Progress ledger belongs to a different channel.")
     rows = {track["key"]: track for track in inventory["tracks"]}
     requested = args.keys
     if not requested:
@@ -236,9 +239,6 @@ def main():
     if len(requested) > args.limit:
         raise SystemExit("Explicit key count exceeds the daily batch limit.")
 
-    progress = read_json(PROGRESS_PATH, {"schema": 1, "channel": args.channel, "tracks": {}})
-    if progress.get("channel") != args.channel:
-        raise SystemExit("Progress ledger belongs to a different channel.")
     rights = read_json(RIGHTS_PATH, {})
     with LOCK_PATH.open("a") as lock:
         try:
