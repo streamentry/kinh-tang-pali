@@ -8,6 +8,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from youtube_auth import write_private
 from youtube_render import ROOT, WORK, sha256
@@ -23,6 +24,8 @@ EDITOR_DECISION = {
     "basis": "Explicit user/editor instruction to publish all currently registered Vietnamese and English audio to YouTube.",
     "limit": "Internal project authorization only; it does not change source license declarations or constitute written permission from third-party rights holders.",
 }
+DAILY_UPLOAD_CAP = 25
+PACIFIC = ZoneInfo("America/Los_Angeles")
 
 
 def now():
@@ -126,6 +129,12 @@ def completed_track(track, progress):
                 and state.get("title_verified") and state.get("description_verified")
                 and state.get("local_render_removed") and state.get("video_id"))
     if complete:
+        existing = progress.get("tracks", {}).get(key, {})
+        if (existing.get("status") in {"public", "already-public"}
+                and existing.get("video_id") == state["video_id"]
+                and existing.get("video_sha256") == state.get("video_sha256")
+                and existing.get("thumbnail_sha256") == state.get("thumbnail_sha256")):
+            return True
         progress.setdefault("tracks", {})[key] = {
             "key": key, "status": "public", "video_id": state["video_id"],
             "playlist_id": state.get("playlist_id"), "reconciled_at": now(),
@@ -136,6 +145,28 @@ def completed_track(track, progress):
         write_private(PROGRESS_PATH, progress)
         return True
     return False
+
+
+def uploads_in_current_quota_day(progress):
+    today = datetime.now(timezone.utc).astimezone(PACIFIC).date()
+    count = 0
+    for record in progress.get("tracks", {}).values():
+        if record.get("status") not in {"public", "already-public"}:
+            continue
+        timestamp = record.get("completed_at") or record.get("reconciled_at")
+        if not timestamp:
+            # Missing timestamps are counted conservatively so an old record
+            # cannot cause the runner to exceed the daily insert cap.
+            count += 1
+            continue
+        try:
+            completed_at = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            count += 1
+            continue
+        if completed_at.astimezone(PACIFIC).date() == today:
+            count += 1
+    return count, today
 
 
 def upload_one(track, args, rights):
@@ -201,8 +232,8 @@ def main():
     parser.add_argument("--audit-only", action="store_true", help="Write a local rights/hold inventory without rendering or uploading.")
     parser.add_argument("--publish", action="store_true", help="Required acknowledgement that eligible videos will be public.")
     args = parser.parse_args()
-    if args.limit < 1 or args.limit > 25:
-        raise SystemExit("Daily batch limit must be from 1 to 25 until actual quotas are measured.")
+    if args.limit < 1 or args.limit > DAILY_UPLOAD_CAP:
+        raise SystemExit(f"Daily batch limit must be from 1 to {DAILY_UPLOAD_CAP} until actual quotas are measured.")
     if args.poll_seconds < 10 or args.max_processing_minutes < 1:
         raise SystemExit("Processing poll settings are invalid.")
     inventory = read_json(WORK / "inventory.json", None)
@@ -222,11 +253,17 @@ def main():
     progress = read_json(PROGRESS_PATH, {"schema": 1, "channel": args.channel, "tracks": {}})
     if progress.get("channel") != args.channel:
         raise SystemExit("Progress ledger belongs to a different channel.")
+    for track in inventory["tracks"]:
+        completed_track(track, progress)
+    used_today, quota_date = uploads_in_current_quota_day(progress)
+    remaining_today = max(0, DAILY_UPLOAD_CAP - used_today)
+    if remaining_today == 0:
+        raise SystemExit(f"Internal daily upload cap ({DAILY_UPLOAD_CAP}) reached for {quota_date} Pacific Time.")
     rows = {track["key"]: track for track in inventory["tracks"]}
     requested = args.keys
     if not requested:
         requested = [track["key"] for track in inventory["tracks"]
-                     if not completed_track(track, progress)][:args.limit]
+                     if not completed_track(track, progress)][:min(args.limit, remaining_today)]
         if not requested:
             print(json.dumps({"status": "all-inventory-tracks-reconciled", "tracks": len(inventory["tracks"])}))
             return
@@ -238,6 +275,13 @@ def main():
         raise SystemExit("Duplicate keys are not allowed in one batch.")
     if len(requested) > args.limit:
         raise SystemExit("Explicit key count exceeds the daily batch limit.")
+    pending_requested = [key for key in requested if not completed_track(rows[key], progress)]
+    if len(pending_requested) > remaining_today:
+        raise SystemExit(f"Only {remaining_today} video slots remain for {quota_date} Pacific Time.")
+    print(json.dumps({"quota_date_pacific": quota_date.isoformat(),
+                      "uploads_logged_today": used_today,
+                      "daily_cap": DAILY_UPLOAD_CAP,
+                      "selected_new_tracks": len(pending_requested)}, ensure_ascii=False), flush=True)
 
     rights = read_json(RIGHTS_PATH, {})
     with LOCK_PATH.open("a") as lock:

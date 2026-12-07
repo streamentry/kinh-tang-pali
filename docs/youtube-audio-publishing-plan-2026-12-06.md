@@ -2,22 +2,25 @@
 
 Research date: 2026-12-06. Repository baseline: `162c13ece`. This document defines the rollout, starting with a local inventory and ending with a reconciled public catalog.
 
-## Pilot evidence — 2026-12-06
+## Rollout evidence — 2026-12-07
 
-Four videos are public and reconciled. The exact video IDs and local evidence are in the ignored `audio/youtube/progress.json` and per-track `upload.json` records.
+Twenty-five videos are public and reconciled. The exact video IDs, hashes, playlists, and cleanup records are in the ignored `audio/youtube/progress.json` and per-track `upload.json` files.
 
 - On 2026-12-06, the editor instructed the project to publish all registered Vietnamese and English audio on YouTube. This authorizes the project action; it does not change upstream license declarations or constitute written permission from third-party rights holders.
-- The OAuth client remains in Google Cloud Testing. The configured test account refreshed authorization successfully, and the API confirmed the intended channel.
+- The OAuth client remains in Google Cloud Testing. The configured test account refreshed authorization successfully on 2026-12-07, and the API confirmed the intended channel.
 - [SN 1.5](https://www.youtube.com/watch?v=qY_ipjGJEQk) uses the registered CC0 cover.
 - [DN 1](https://www.youtube.com/watch?v=zx_vucsiJAE) uses the project title card because its registered cover is CC BY-SA. It is 1.79 hours long.
 - [DN 4](https://www.youtube.com/watch?v=0ACsZAos1aU) uses its attributed CC BY cover.
 - [MN 26 original](https://www.youtube.com/watch?v=B7AOl_PPWKg) uses its registered CC0 cover.
+- The other 21 videos cover DN 1–5 audience editions, DN 1–4 English editions, and the standard Vietnamese editions of DN 2 and DN 3. Playlists separate collection and version.
 - YouTube reports processing complete, a custom thumbnail, one matching playlist item, and public video/playlist status for each. Real Chrome playback checks found the media element advancing with no player error for these four videos. The browser check used an autoplay test flag; it does not establish normal autoplay behavior, audible human review, or spoken-content accuracy.
 - The exact temporary MP4 and thumbnail were removed after final API readbacks for every completed video. Source MP3s and site audio registrations were not changed. Human audio review remains pending.
 - The inventory audit found 3,763 video tracks whose registered cover is CC0, public domain, or CC BY. For the remaining 7,634 tracks, the renderer uses the project's original `youtube-title-card-v1` artwork instead of embedding a CC BY-SA or unasserted image. Counts are per video track; the same sutta cover can serve multiple editions.
 - English video titles now prefer the project's `englishTitle` metadata. When no English title exists, the renderer uses the Pāli title and UID rather than inventing a translation.
 
-This is 4 of 11,397 fully reconciled inventory tracks. Keep the English source at `NOASSERTION`; the editor's destination instruction is internal authorization, not written permission from a translator or source publisher. Human audio review remains pending.
+The 25 completed tracks are 6 standard Vietnamese readings, 5 children's versions, 5 adult versions, 5 older-adult versions, and 4 English readings: DN 23, MN 1, SN 1, AN 0, KN 0. This is 25 of 11,397 tracks; 11,372 remain. Keep the English source at `NOASSERTION`; the editor's destination instruction is internal authorization, not written permission from a translator or source publisher. Human audio review remains pending.
+
+The current 25-video daily batch cap is reached. Resume after the next YouTube quota reset. The batch runner now counts completed records against the Pacific-time quota day and refuses to exceed the cap.
 
 ## 1. Scope and channel structure
 
@@ -99,7 +102,7 @@ Keep descriptions specific to the text, using a published synopsis if one exists
 
 Google's current default is 100 `videos.insert` calls/day, plus 10,000 units/day for other methods. `thumbnails.set`, `playlistItems.insert`, and `videos.update` each cost 50 units, so the current private-then-public workflow uses about 150 write units per track plus read calls. Start at 25 videos/day (about 3,750 write units plus reads); 11,397 tracks take at least 456 days at that rate. A later increase to 50/day would use about 7,500 write units plus reads and take at least 228 days, if the actual project and channel limits allow it. Check Cloud quota usage before increasing. [Quota calculator](https://developers.google.com/youtube/data/determine_quota_cost) · [Audits and quota](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits) · [API revision history](https://developers.google.com/youtube/data/revision_history) · [Channel upload limits](https://support.google.com/youtube/answer/10383400) · [Long video limits](https://support.google.com/youtube/answer/71673)
 
-Google's OAuth documentation says refresh tokens issued to an External app in Testing expire after seven days for scopes beyond basic profile access. This project uses the YouTube write scope. The editor has been asked whether to keep Testing and reauthorize weekly or complete Branding and move toward Production. The client JSON used for the successful uploads is currently missing from its previous Downloads path; the batch runner stops until the user restores the local file. It must not retry uploads with another identity. [OAuth token lifetime](https://developers.google.com/identity/protocols/oauth2)
+Google's OAuth documentation says refresh tokens issued to an External app in Testing expire after seven days for scopes beyond basic profile access. This project uses the YouTube write scope. The OAuth client JSON was restored to Downloads and the current test-user refresh succeeded on 2026-12-07. The editor has been asked whether to keep Testing and reauthorize weekly or complete Branding and move toward Production. The batch runner must stop on refresh failure and wait for renewed OAuth; it must not retry uploads with another identity. [OAuth token lifetime](https://developers.google.com/identity/protocols/oauth2)
 
 ## 6. Rollout and finish criteria
 
