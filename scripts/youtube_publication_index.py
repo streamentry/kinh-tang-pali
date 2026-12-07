@@ -33,6 +33,7 @@ def main():
     progress = read_json(WORK / "progress.json")
     playlists = read_json(WORK / "playlists.json")
     rights_by_track = read_json(WORK / "youtube-rights.json")
+    reconciliation = read_json(WORK / "reconciliation.json")
     if progress.get("channel") != CHANNEL or playlists.get("channel_id") != CHANNEL:
         raise SystemExit("Local YouTube records do not match the configured channel.")
 
@@ -111,6 +112,12 @@ def main():
             "local_render_removed": state["local_render_removed"],
         })
 
+    if (reconciliation.get("status") != "pass"
+            or reconciliation.get("videos_checked") != len(items)
+            or reconciliation.get("playlist_items_checked") != len(items)
+            or reconciliation.get("errors")):
+        raise SystemExit("The latest API reconciliation does not cover the complete publication index.")
+
     data = {
         "schema": 1,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -120,6 +127,14 @@ def main():
         "remaining_tracks": len(inventory["tracks"]) - len(items),
         "rights_note": "This publication index records project decisions and source attribution; it does not change third-party license declarations or represent written rights-holder permission.",
         "audio_review_note": "Technical upload and player verification do not establish human review of the spoken content.",
+        "api_reconciliation": {
+            "status": reconciliation["status"],
+            "checked_at": reconciliation["checked_at"],
+            "videos_checked": reconciliation["videos_checked"],
+            "playlists_checked": reconciliation["playlists_checked"],
+            "playlist_items_checked": reconciliation["playlist_items_checked"],
+            "sutta_pages_checked": reconciliation["sutta_pages_checked"],
+        },
         "items": items,
     }
     OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
