@@ -40,6 +40,15 @@ python3 scripts/youtube_reconcile.py --client <desktop-client.json> \
 python3 scripts/youtube_publication_index.py
 ```
 
+## Rollout evidence — 2026-12-08
+
+Seventy-five videos are public. The [publication index](youtube-audio-publication-index-2026-12.json) has been regenerated from the verified local ledger. A fresh read-only reconciliation passed for 75 videos, 7 playlists, 75 playlist items, and 17 sutta pages with no errors. Human audio-content review remains pending.
+
+- The third batch used the Pacific 2026-12-08 quota window and covered DN 10 original/English, all five editions for DN 11–14, and the three DN 15 audience editions. It published 20 Vietnamese and 5 English tracks, sequentially.
+- Each video became public only after its final video, playlist, metadata, and thumbnail readbacks passed. Its exact local MP4 and thumbnail were deleted before the next key was processed. The full local audit passed for all 75 public tracks; 96 registered MP3 parts matched their video evidence.
+- The next queue is the 2026-12-09 quota day: DN 15 original/English, all five editions for DN 16–19, and DN 20 children/adults/older-adults. It has 25 tracks, 42 registered MP3 parts, and 1,434,560,640 registered source bytes. The exact 25 render manifests, video hashes, and thumbnails passed preflight.
+- Publishing is per video. `youtube_batch.py` renders an item only if needed, uploads it, verifies the final public state, playlist and thumbnail, removes its local render, records progress, and then advances. The reset wrapper no longer waits for a whole cohort render preflight on future runs. The already-running Dec 8 process retained its loaded version, but all 25 of its render assets had passed preflight before the quota opened.
+
 ## 1. Scope and channel structure
 
 Publish one landscape video for each registered audio version of each sutta across DN, MN, SN, AN and KN. Use the existing MP3s unchanged as inputs. Combine the registered parts of a long reading into one continuous video unless a verified YouTube limit requires splitting it. Preserve every part, in order, and use the same sutta URL on every resulting video. Preserve the website's existing audio and listening review status.
