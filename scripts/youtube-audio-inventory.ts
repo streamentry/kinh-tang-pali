@@ -46,7 +46,10 @@ for (const collection of COLLECTIONS) {
     const document = composeDocument(collection.code, uid);
     const audio = loadAudio(document, approval);
     const versions = audio?.versions ?? (en ? [loadEnglishAudioVersion(document, approval)].filter(Boolean) : []);
-    const visible = new Set(versions.map(version => version?.id));
+    const visible = new Set<string>(versions.flatMap(version => {
+      const id = version?.id;
+      return typeof id === 'string' ? [id] : [];
+    }));
     const registrations = new Map(Object.entries(vi?.explanation_tracks ?? {}));
     if (vi) registrations.set('original', vi);
     if (en) registrations.set('english-standard', en);
