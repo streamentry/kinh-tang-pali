@@ -19,3 +19,9 @@ The pinned SuttaCentral English edition remains third-party material with `NOASS
 The track must read the current resolved English column exactly: pinned Sujato prose where present, otherwise only a published project English fill. Preserve segment order and provenance. Do not translate, fill gaps, summarize, explain, or paraphrase in this task. Do not use ASR. Keep every track's `review_status: pending` until a person listens and approves the spoken content.
 
 The scope hashes above are pinned to the current candidate set, not future source changes. Run the provider-free preflight again before production or release if the source commit or store changes.
+
+## License evidence update — 2026-12-08
+
+The earlier `NOASSERTION` statement is superseded for the pinned Sujato English edition. The exact Bilara commit `11c9d708978cde8ba61096d8a75f7ddfb846f639` contains [`LICENSE.md`](https://github.com/suttacentral/bilara-data/blob/11c9d708978cde8ba61096d8a75f7ddfb846f639/LICENSE.md#L3), which dedicates all Bilara translations supported by SuttaCentral to CC0-1.0. The pinned `translation/en/sujato` files are in that published snapshot. `_publication.json` supplies CC0 records for 12 source units; the root licence statement covers `kn/ja`, which has no separate publication record.
+
+This source CC0 remains separate from the project's own CC0. SuttaCentral's AI-use request is also separate from its licence terms. The editor's later Gemini TTS authorization and the user's YouTube publication instruction are the project decisions for this accessibility use. This correction does not change R2 destination or cost approvals. Human listening remains pending.

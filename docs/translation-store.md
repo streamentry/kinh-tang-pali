@@ -354,9 +354,11 @@ Sutacentral yêu cầu, trong trang giấy phép tiếng Việt của chính h�
 xứ"** (mục `licensing:10`). Đó là lý do có:
 
 - **`source/suttacentral.lock.json`** khai `license` cho **mọi** edition đã ghim. Thiếu khối
-  này là **lỗi chặn** (`assertStoreIntegrity`), không phải thiếu sót hình thức: hai bản tham
-  khảo thuộc nhóm "tác phẩm của bên thứ ba" — *"đại đa số các bản dịch kinh văn"* — nên bản
-  quyền thuộc dịch giả, và hiển thị chúng mà không nói điều đó là lỗ hổng tuân thủ.
+  này là **lỗi chặn** (`assertStoreIntegrity`), không phải thiếu sót hình thức: các bản tham
+  khảo thuộc nhóm tác phẩm bên thứ ba và phải theo điều khoản của đúng edition. Tại commit
+  đang ghim, Bilara `LICENSE.md` đặt English Sujato dưới CC0-1.0; bản Việt hiện hành của Hòa
+  thượng Thích Minh Châu không có tuyên bố máy đọc được, nên vẫn là `NOASSERTION`. CC0 của
+  Sujato là giấy phép upstream riêng, không được gộp vào CC0 của dự án.
 - **Một edition `credits`** ghim `translation/vi/site/` — chính là trang giấy phép, ghi công và
   hướng dẫn trích dẫn tiếng Việt của SuttaCentral (12 file). Không phải kinh văn; đây là các
   điều khoản mà hai bản tham khảo được hiển thị dưới, nên nó phải được ghim và kiểm bằng

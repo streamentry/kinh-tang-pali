@@ -1,7 +1,7 @@
 # English audio approval packet
 
-Date: 2026-11-28
-State: local English TTS generation is authorized for the pinned 4,702-UID source scope with a $400 TTS-only cap. Five voice samples and the completed local tracks listed in the [dated generation snapshot](audio-english-generation-status-20261128.json) exist; no R2 uploads or English registrations have been made. The release manifest remains pending, public distribution is unapproved, and human content review remains pending.
+Date: 2026-11-28 source snapshot; rights addendum dated 2026-12-08.
+State at the snapshot: local English TTS generation was authorized for the pinned 4,702-UID source scope with a $400 TTS-only cap. Five voice samples and the completed local tracks listed in the [dated generation snapshot](audio-english-generation-status-20261128.json) exist; no R2 uploads or English registrations had been made. The release manifest was pending at that date. Human content review remains pending.
 
 ## Audited source scope
 
@@ -34,13 +34,19 @@ npm run audio:english:source-map -- --preflight /tmp/audio-english-preflight.jso
 
 Overall, 4,541 candidate texts contain at least one Sujato-sourced segment (135,499 segments in this snapshot). Project English fills appear in 1,060 candidates. The 161 project-only candidates are all in KN and are listed in the source map. They have no Sujato segments, but still need separate provider, profile, cost, sample, and distribution approvals. A KN-only pilot cannot complete the five-Nikāya objective.
 
-## Rights decision
+## Rights decision recorded 2026-11-27
 
 The pinned lock records the Sujato English layer as third-party, `NOASSERTION`, with attribution required. At the same bilara commit, the official [`_publication.json`](https://github.com/suttacentral/bilara-data/blob/11c9d708978cde8ba61096d8a75f7ddfb846f639/_publication.json) has CC0 publication records for 12 of the 13 source units in the table; no separate record for `kn/ja` was found. Those records' `license_statement` fields state CC0 but do not contain the AI-use request.
 
-The [SuttaCentral licensing page](https://suttacentral.net/licensing?lang=en) reviewed for this packet on 2026-11-27 says third-party material has terms set by its asserter and asks that its content not be used for generative-AI datasets or similar, including downstream applications. Direct retrieval on 2026-11-28 returned only a JavaScript browser-check page, so this update does not claim that the terms were re-read today. The source-specific publication record and the global AI-use request are separate evidence; neither silently overrides the project's pinned `NOASSERTION` or decides whether TTS is legally acceptable. This packet is not a legal determination.
+The [SuttaCentral licensing page](https://suttacentral.net/licensing?lang=en) reviewed for this packet on 2026-11-27 says third-party material has terms set by its asserter and asks that its content not be used for generative-AI datasets or similar, including downstream applications. Direct retrieval on 2026-11-28 returned only a JavaScript browser-check page, so this update does not claim that the terms were re-read on that date. The following 2026-12-08 addendum supersedes the earlier `NOASSERTION` conclusion for the pinned Sujato English text. The AI-use request remains separate from the source license.
 
-The editor's 2026-11-28 decision is recorded in [editorial-decisions-2026-11-28-english-audio.md](editorial-decisions-2026-11-28-english-audio.md). A later user instruction authorized local TTS generation for the pinned resolved-English scope under a separate $400 cap. This is an internal project decision, not written permission, a legal determination, or a change to the pinned source terms. The source-rights and public-distribution release entries remain pending; no public audio is authorized. The 4,541 texts with Sujato-derived segments remain blocked for public registration/release under the current fail-closed manifest, while 161 project-only texts still require the remaining profile, budget, UID, and release approvals. Do not contact rights holders.
+The editor's 2026-11-28 decision is recorded in [editorial-decisions-2026-11-28-english-audio.md](editorial-decisions-2026-11-28-english-audio.md). A later user instruction authorized local TTS generation for the pinned resolved-English scope under a separate $400 cap. That instruction does not itself change a source license. The 2026-12-08 addendum below corrects the earlier source-license assessment from the exact pinned Bilara `LICENSE.md`; it supersedes the `NOASSERTION` finding for the pinned English source.
+
+## Rights update — 2026-12-08
+
+The exact pinned commit `11c9d708978cde8ba61096d8a75f7ddfb846f639` contains [`LICENSE.md`](https://github.com/suttacentral/bilara-data/blob/11c9d708978cde8ba61096d8a75f7ddfb846f639/LICENSE.md#L3), which dedicates all translations created in Bilara and supported by SuttaCentral to CC0-1.0. The pinned `translation/en/sujato` files are part of that published snapshot. The same commit's `_publication.json` records CC0 for 12 source units; its root license file provides the global scope for `kn/ja`, which has no separate publication record. The source lock now cites this exact file and commit.
+
+SuttaCentral's separate AI-use request remains recorded; it is not a condition in the CC0 license. The editor's Gemini TTS decision and the user's later instruction to publish the audio on YouTube authorize this project use. This update clears the source-license hold for the pinned English text; it does not change the separate R2 destination or cost decisions. Credit Bhikkhu Sujato and SuttaCentral in the recording description. Human audio review remains pending.
 
 The release manifest applies this rights gate only when a resolved track contains Sujato-sourced segments. Such clearance must record its basis, explicitly allow AI-derived TTS and public audio, and link to the covered source scope; the per-UID source-hash allowlist binds any eventual release to exact text. A project-only KN UID may pass this one gate without Sujato clearance only while the pinned project-content license declares CC0 coverage for `content/translation/en/project`, and only after every other approval is complete. Use the authorization audit's `--project-only` scope to inspect that subset; the default full-corpus audit remains fail-closed, and a KN pilot does not satisfy the five-Nikāya goal.
 

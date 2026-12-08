@@ -89,12 +89,11 @@ export function loadSegmentMap(file: string): Record<string, string> {
 /**
  * How a pinned edition may be reused.
  *
- * SuttaCentral groups everything it publishes into three licence groups, and the
- * distinction matters here: the Pāli root is public domain, but *most scripture
- * translations* are third-party copyright held by the translator. The reference layers
- * are therefore displayed under terms we do not own, and the terms are recorded rather
- * than assumed — `spdx: NOASSERTION` is the honest value when upstream ships no
- * machine-readable licence, and it is deliberately not `CC0`.
+ * SuttaCentral groups what it publishes into three licence groups. The Pāli root is public
+ * domain; most scripture translations are third-party works whose terms are set by their
+ * asserters. Record the exact terms in the pinned source. Use `NOASSERTION` only when that
+ * source provides no machine-readable licence; an explicit CC0 statement remains separate
+ * from this project's own CC0 dedication.
  */
 export type LicenseGroup = 'public-domain' | 'suttacentral' | 'third-party';
 
@@ -107,6 +106,8 @@ export interface EditionLicense {
   basis: string;
   /** Which upstream file states the terms, as `path#segment`. */
   statementFrom: string;
+  /** Git blob SHA-1 when the statement is a pinned file in the upstream repository. */
+  statementBlobSha?: string;
   /** Whether reuse must name the source. SuttaCentral asks this of everything. */
   attributionRequired: boolean;
   /** The request SuttaCentral makes of reusers, where it makes one. */

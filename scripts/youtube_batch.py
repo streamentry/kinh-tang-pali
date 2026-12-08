@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from youtube_auth import write_private
 from youtube_render import ROOT, WORK, sha256
+from youtube_rights import source_basis, text_rights_hold_reason
 from youtube_upload import EDITIONS, playlist_spec, video_title
 
 RIGHTS_PATH = WORK / "youtube-rights.json"
@@ -23,7 +24,7 @@ EDITOR_DECISION = {
     "id": "youtube-all-registered-audio-2026-12-06",
     "date": "2026-12-06",
     "basis": "Explicit user/editor instruction to publish all currently registered Vietnamese and English audio to YouTube.",
-    "limit": "Internal project authorization only; it does not change source license declarations or constitute written permission from third-party rights holders.",
+    "limit": "Internal authorization for public YouTube publication; source license terms are read from the pinned lock and are not changed by this instruction.",
 }
 DAILY_UPLOAD_CAP = 25
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -44,35 +45,6 @@ def cover_status(track):
             and license_id in ALLOWED_COVER_LICENSES:
         return "registered-cover", None
     return "project-title-card", f"registered cover not used because its terms are {license_id or 'NOASSERTION'}"
-
-
-def source_basis(track):
-    kinds = track.get("sourceKinds", [])
-    if track["language"] == "en":
-        third_party = []
-        project = []
-        if "english-sujato" in kinds:
-            third_party.append({
-                "layer": "english-sujato",
-                "holder": "Bhikkhu Sujato",
-                "license": "NOASSERTION",
-                "note": "The user's YouTube instruction is recorded as internal editor authorization; the source license remains unasserted.",
-            })
-        if "english-project" in kinds:
-            project.append({"layer": "english-project", "license": "CC0-1.0"})
-        return {"source_kinds": kinds, "third_party": third_party, "project": project}
-    return {"source_kinds": kinds, "project": [{"layer": "vietnamese-project", "license": "CC0-1.0"}]}
-
-
-def text_rights_hold_reason(track):
-    """Fail closed when narration includes a third-party text with no asserted license."""
-    unasserted = [item for item in source_basis(track).get("third_party", [])
-                  if not item.get("license") or item.get("license") == "NOASSERTION"]
-    if not unasserted:
-        return None
-    layers = ", ".join(item.get("layer", "unknown source") for item in unasserted)
-    return (f"YouTube redistribution is on hold: {layers} has NOASSERTION and no "
-            "documented redistribution permission is recorded.")
 
 
 def rights_record(track, render, channel_id):
