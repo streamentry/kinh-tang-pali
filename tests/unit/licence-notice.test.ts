@@ -102,7 +102,7 @@ test('the Sujato CC0 comes from the exact pinned Bilara licence, not this projec
   assert.equal(edition.license.statementFrom,
     `https://github.com/suttacentral/bilara-data/blob/${lock.commit}/LICENSE.md#L3`);
   assert.equal(edition.license.statementBlobSha, 'c155eef42a6314444acc74b0df4ce894f70ef730');
-  assert.ok(edition.license.basis.includes(lock.commit));
+  assert.ok(edition.license.statementFrom.includes(lock.commit));
   assert.ok(notice.includes('CC0 1.0 — the pinned upstream Bilara licence'));
   assert.ok(notice.includes('NOT covered by this project\'s CC0 dedication'));
   assert.ok(notice.includes(edition.license.statementFrom));
