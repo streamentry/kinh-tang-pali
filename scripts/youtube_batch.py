@@ -64,6 +64,17 @@ def source_basis(track):
     return {"source_kinds": kinds, "project": [{"layer": "vietnamese-project", "license": "CC0-1.0"}]}
 
 
+def text_rights_hold_reason(track):
+    """Fail closed when narration includes a third-party text with no asserted license."""
+    unasserted = [item for item in source_basis(track).get("third_party", [])
+                  if not item.get("license") or item.get("license") == "NOASSERTION"]
+    if not unasserted:
+        return None
+    layers = ", ".join(item.get("layer", "unknown source") for item in unasserted)
+    return (f"YouTube redistribution is on hold: {layers} has NOASSERTION and no "
+            "documented redistribution permission is recorded.")
+
+
 def rights_record(track, render, channel_id):
     artwork = dict(render["artwork"])
     artwork["treatment"] = "static 16:9 video card with UID, edition, and title overlay"
@@ -93,11 +104,14 @@ def make_audit(inventory):
     for track in inventory["tracks"]:
         image_status, reason = cover_status(track)
         text = source_basis(track)
+        text_hold = text_rights_hold_reason(track)
         items.append({
             "key": track["key"], "cover_license": (track.get("cover") or {}).get("license"),
             "image_status": image_status, "fallback_reason": reason,
             "text_source_kinds": track["sourceKinds"],
             "third_party_source_terms": text.get("third_party", []),
+            "text_status": "held" if text_hold else "project-or-licensed",
+            "text_hold_reason": text_hold,
             "editor_instruction": EDITOR_DECISION["id"],
             "review_status": track.get("reviewStatus", "pending"),
         })
@@ -105,6 +119,7 @@ def make_audit(inventory):
             "registered_covers": sum(item["image_status"] == "registered-cover" for item in items),
             "project_title_cards": sum(item["image_status"] == "project-title-card" for item in items),
             "image_holds": sum(item["image_status"] == "hold" for item in items),
+            "text_rights_holds": sum(item["text_status"] == "held" for item in items),
             "items": items}
 
 
@@ -246,7 +261,9 @@ def main():
     if args.audit_only:
         audit = make_audit(inventory)
         write_private(WORK / "rights-audit.json", audit)
-        print(json.dumps({k: audit[k] for k in ("tracks", "registered_covers", "project_title_cards", "image_holds")}))
+        print(json.dumps({k: audit[k] for k in (
+            "tracks", "registered_covers", "project_title_cards", "image_holds", "text_rights_holds"
+        )}))
         return
     progress = read_json(PROGRESS_PATH, {"schema": 1, "channel": args.channel, "tracks": {}})
     channel_id = args.channel or progress.get("channel")
@@ -263,11 +280,17 @@ def main():
     used_today, quota_date = uploads_in_current_quota_day(progress)
     remaining_today = max(0, DAILY_UPLOAD_CAP - used_today)
     rows = {track["key"]: track for track in inventory["tracks"]}
+    held_pending = [track for track in inventory["tracks"]
+                    if not completed_track(track, progress) and text_rights_hold_reason(track)]
     requested = args.keys
     if not requested:
         requested = [track["key"] for track in inventory["tracks"]
-                     if not completed_track(track, progress)][:args.limit]
+                     if not completed_track(track, progress) and not text_rights_hold_reason(track)][:args.limit]
         if not requested:
+            if held_pending:
+                print(json.dumps({"status": "all-remaining-tracks-held-for-text-rights",
+                                  "held_tracks": len(held_pending)}, ensure_ascii=False))
+                return
             print(json.dumps({"status": "all-inventory-tracks-reconciled", "tracks": len(inventory["tracks"])}))
             return
     missing = [key for key in requested if key not in rows]
@@ -291,6 +314,8 @@ def main():
             "daily_upload_cap": DAILY_UPLOAD_CAP,
             "quota_date_pacific": quota_date.isoformat(),
             "next_reset_utc": reset_at.isoformat(),
+            "text_rights_hold_count": len(held_pending),
+            "text_rights_hold_sample": [track["key"] for track in held_pending[:20]],
             "tracks": [],
         }
         for key in pending_requested:
@@ -313,9 +338,15 @@ def main():
         print(json.dumps({"status": "planned-only", "tracks": len(plan["tracks"]),
                           "quota_date_pacific": plan["quota_date_pacific"],
                           "next_reset_utc": plan["next_reset_utc"],
+                          "text_rights_hold_count": plan["text_rights_hold_count"],
                           "output": str(WORK / "next-batch-plan.json")}, ensure_ascii=False))
         return
 
+    blocked = [(key, text_rights_hold_reason(rows[key])) for key in pending_requested
+               if text_rights_hold_reason(rows[key])]
+    if blocked:
+        key, reason = blocked[0]
+        raise SystemExit(f"Held {key}: {reason}")
     if not args.client or not channel_id:
         raise SystemExit("Publishing requires the OAuth desktop client JSON and channel ID.")
     if not args.publish:
