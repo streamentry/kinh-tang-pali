@@ -44,6 +44,8 @@ python3 scripts/youtube_publication_index.py
 
 Seventy-five videos are public. The [publication index](youtube-audio-publication-index-2026-12.json) has been regenerated from the verified local ledger. A fresh read-only reconciliation passed for 75 videos, 7 playlists, 75 playlist items, and 17 sutta pages with no errors. Human audio-content review remains pending.
 
+At the current 25-video daily cap, 11,322 remaining tracks require 453 quota days (ignoring future OAuth interruptions, platform limits, and other failures). The 25/day cap remains until project quota usage can be read; the optional 50/day increase has not been validated.
+
 - The third batch used the Pacific 2026-12-08 quota window and covered DN 10 original/English, all five editions for DN 11–14, and the three DN 15 audience editions. It published 20 Vietnamese and 5 English tracks, sequentially.
 - Each video became public only after its final video, playlist, metadata, and thumbnail readbacks passed. Its exact local MP4 and thumbnail were deleted before the next key was processed. The full local audit passed for all 75 public tracks; 96 registered MP3 parts matched their video evidence.
 - The next queue is the 2026-12-09 quota day: DN 15 original/English, all five editions for DN 16–19, and DN 20 children/adults/older-adults. It has 25 tracks, 42 registered MP3 parts, and 1,434,560,640 registered source bytes. The exact 25 render manifests, video hashes, and thumbnails passed preflight.
