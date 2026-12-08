@@ -30,6 +30,8 @@ The 25-video daily cap is reached for Pacific quota date 2026-12-07. The second 
 
 The next quota-day batch is queued for 2026-12-08. It covers DN 10 original and English, then DN 11–15 editions: 25 tracks and 32 registered MP3 parts (970,401,120 bytes). All source parts were size/hash-verified, with only unavailable local parts fetched from the approved public R2 host; no TTS was generated. All 25 MP4s and thumbnails are pre-rendered and hash-verified; videos total 3,313,932,079 bytes under ignored `audio/youtube/renders/`. The render preflight passed 25/25 with zero failures. After each successful upload, the local MP4 and thumbnail are deleted only after the public video, playlist, and thumbnail readbacks pass.
 
+- **Per-video publication, reaffirmed 2026-12-08:** after the Pacific quota opens, publish each planned key in order as soon as that key is ready. Do not wait for a whole cohort to render. `youtube_batch.py` calls `upload_one` for one key at a time; it renders that key only if its verified render is absent, publishes it, confirms the final video/playlist/thumbnail readbacks, removes the exact local MP4 and thumbnail, records progress, and then advances. If a key fails, stop on that key and preserve its local recovery state; earlier successes remain recorded. The 2026-12-08 live runner was already waiting under its original code, but its 25 renders are all ready, so that batch also uploads serially. The reset wrapper on disk now skips the batch-wide render preflight for future runs.
+
 After each batch, reconcile live API state and regenerate the committed publication index:
 
 ```bash
