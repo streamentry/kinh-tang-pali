@@ -1,0 +1,55 @@
+---
+import Base from '../layouts/Base.astro';
+import { withBase } from '../lib/url';
+---
+
+<Base
+  title="Audio sách nói · Kinh Tạng Pāli Việt"
+  description="Nghe audio từng bài trên website hoặc mở các bộ sưu tập audio tiếng Việt và tiếng Anh trên Internet Archive."
+>
+  <main id="main-content" tabindex="-1" class="page audio-directory">
+    <p class="eyebrow">AUDIO LIBRARY</p>
+    <h1>Audio sách nói</h1>
+    <p class="lede">
+      Nghe từng bài ngay trên trang kinh. Tại đây, bạn có thể mở hai bộ sưu tập audio trên
+      Internet Archive để duyệt các tệp theo ngôn ngữ.
+    </p>
+
+    <div class="audio-archive-grid" aria-label="Bộ sưu tập trên Internet Archive">
+      <section class="audio-archive-card" lang="vi" aria-labelledby="audio-archive-vi">
+        <p class="eyebrow">TIẾNG VIỆT</p>
+        <h2 id="audio-archive-vi">Kinh Tạng Pāli Việt – Bản Audio (Sách Nói)</h2>
+        <p>
+          Bộ audio tiếng Việt của Kinh Tạng Pāli. Mỗi trang kinh trên website có trình phát riêng;
+          khi có video YouTube công khai, đường dẫn cũng xuất hiện tại đúng bài kinh.
+        </p>
+        <a href="https://archive.org/details/kinh-tang-pali-viet-ban-audio-sach-noi"
+          target="_blank" rel="noopener noreferrer">
+          Mở bộ sưu tập tiếng Việt trên Internet Archive <span aria-hidden="true">↗</span>
+        </a>
+      </section>
+
+      <section class="audio-archive-card" lang="en" aria-labelledby="audio-archive-en">
+        <p class="eyebrow">ENGLISH</p>
+        <h2 id="audio-archive-en">Pāli Nikāyas: English Translation Audio</h2>
+        <p>
+          English audio for the available sutta translations. Read the texts and compare editions
+          on the matching sutta pages of this website.
+        </p>
+        <a href="https://archive.org/details/pali-nikayas-english-audio-20261206"
+          target="_blank" rel="noopener noreferrer">
+          Open the English collection on Internet Archive <span aria-hidden="true">↗</span>
+        </a>
+      </section>
+    </div>
+
+    <section class="section-heading audio-directory-help" aria-labelledby="audio-directory-help-heading">
+      <h2 id="audio-directory-help-heading">Nghe theo từng bài kinh</h2>
+      <p>
+        Mở một trang kinh để dùng trình phát MP3 của website. Nếu bài đã có video YouTube đã
+        xác minh phát hành, trang đó sẽ liệt kê từng phiên bản tương ứng.
+      </p>
+      <a href={withBase('sutta/mn/')}>Mở Trung Bộ để bắt đầu đọc và nghe ↗</a>
+    </section>
+  </main>
+</Base>

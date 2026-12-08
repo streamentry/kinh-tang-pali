@@ -4,6 +4,7 @@ import QualityHistory from '../../../components/QualityHistory.astro';
 import ModernExplanations from '../../../components/ModernExplanations.astro';
 import SuttaReader from '../../../components/SuttaReader.astro';
 import SuttaAudio from '../../../components/SuttaAudio.astro';
+import YoutubeAudioLinks from '../../../components/YoutubeAudioLinks.astro';
 import SuttaMasthead from '../../../components/SuttaMasthead.astro';
 import SuttaNeighbours from '../../../components/SuttaNeighbours.astro';
 import GroupBreadcrumb from '../../../components/GroupBreadcrumb.astro';
@@ -11,6 +12,7 @@ import { getImage } from 'astro:assets';
 import { coverFor } from '../../../lib/canon/covers';
 import { readingMinutes } from '../../../lib/canon/status-label';
 import { loadAudio } from '../../../lib/canon/audio';
+import { youtubeAudioLinksForSutta } from '../../../lib/canon/youtube-audio';
 import { adjacentTexts } from '../../../lib/audio/navigation';
 import { COLLECTIONS, listCollection, loadCatalog, loadMeta } from '../../../lib/canon/load';
 import { composeDocument } from '../../../lib/canon/document';
@@ -35,6 +37,7 @@ const document = composeDocument(collection.code as CollectionCode, uid);
 const audio = loadAudio(document);
 // SN, AN and KN walk the pinned tree's traversal; DN and MN keep their catalogue order.
 const code = collection.code as CollectionCode;
+const youtubeAudio = youtubeAudioLinksForSutta(code, uid);
 const trail = textPath(code, uid).slice(1);
 const home = trail[trail.length - 1];
 const byUid = new Map(loadCatalog(code).texts.map((text) => [text.uid, text]));
@@ -110,6 +113,7 @@ const socialImage = cover
     {supportsSummary && !hasSummary && <p data-pagefind-ignore>Chưa có nội dung tóm tắt cho bài kinh này.</p>}
     {supportsSummary && <ModernExplanations bundle={explanations} />}
     {audio && <SuttaAudio audio={audio} title={document.viTitle} previous={previous} next={next} />}
+    {youtubeAudio.length > 0 && <YoutubeAudioLinks uid={uid} links={youtubeAudio} />}
     <SuttaReader document={document} />
     <SuttaNeighbours previous={neighbourLink(neighbours.previous)} next={neighbourLink(neighbours.next)}
       collectionTitle={home ? groupTitle(home).primary : collection.titleVi}

@@ -1,0 +1,35 @@
+---
+import type { YoutubeAudioLink } from '../lib/canon/youtube-audio';
+
+interface Props {
+  uid: string;
+  links: YoutubeAudioLink[];
+}
+
+const { uid, links } = Astro.props;
+---
+<section class="sutta-youtube-links" aria-labelledby={'youtube-links-' + uid} data-pagefind-ignore>
+  <div class="sutta-youtube-heading">
+    <div>
+      <p class="eyebrow">YOUTUBE</p>
+      <h2 id={'youtube-links-' + uid}>Các bản đọc trên YouTube</h2>
+    </div>
+    <span class="youtube-links-count">{links.length} bản</span>
+  </div>
+  <ul>
+    {links.map((link) => (
+      <li>
+        <div class="youtube-link-copy">
+          <p>{link.editionLabel}</p>
+          <span>{link.language === 'en' ? 'English' : 'Tiếng Việt'}
+            {link.audioReviewStatus === 'pending' ? ' · Chờ nghe duyệt' : ''}
+          </span>
+        </div>
+        <a href={link.videoUrl} target="_blank" rel="noopener noreferrer"
+          aria-label={'Nghe ' + link.editionLabel + ' trên YouTube'}>
+          Mở YouTube <span aria-hidden="true">↗</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</section>
