@@ -14,7 +14,8 @@ import { readingMinutes } from '../../../lib/canon/status-label';
 import { loadAudio } from '../../../lib/canon/audio';
 import { youtubeAudioLinksForSutta } from '../../../lib/canon/youtube-audio';
 import { adjacentTexts } from '../../../lib/audio/navigation';
-import { COLLECTIONS, listCollection, loadCatalog, loadMeta } from '../../../lib/canon/load';
+import { COLLECTIONS, listCollection, loadCatalog, loadMeta, projectContentLicense } from '../../../lib/canon/load';
+import { breadcrumbSchema, SITE_NAME, suttaDescription, suttaSchema, suttaTitle } from '../../../lib/seo';
 import { composeDocument } from '../../../lib/canon/document';
 import { loadAssessmentHistory } from '../../../lib/canon/quality';
 import { loadExplanations } from '../../../lib/canon/explanations';
@@ -73,8 +74,29 @@ const [summaryLead, ...summaryRest] = summaryParagraphs;
 const socialImage = cover
   ? { url: new URL((await getImage({ src: cover.image, width: 1200, format: 'jpeg', quality: 80 })).src, Astro.site).href, alt: cover.altVi }
   : undefined;
+const absolute = (path: string) => new URL(withBase(path), Astro.site).href;
+const pageUrl = absolute(`sutta/${collection.code}/${uid}/`);
+const collectionUrl = absolute(`sutta/${collection.code}/`);
+const seoInput = {
+  uid, viTitle: document.viTitle, paliTitle: document.paliTitle,
+  collectionVi: collection.titleVi, collectionPali: collection.titlePali,
+  summary: document.summary, hasProjectTranslation: document.hasProjectData, hasAudio: Boolean(audio),
+};
+const seoSchema = [
+  breadcrumbSchema([
+    { name: SITE_NAME, url: absolute('') },
+    { name: collection.titleVi, url: collectionUrl },
+    ...(hasNavigation(code) ? trail.map((node) => ({ name: groupTitle(node).primary, url: absolute(groupHref(code, node.id)) })) : []),
+    { name: document.viTitle, url: pageUrl },
+  ]),
+  suttaSchema({
+    ...seoInput, url: pageUrl, collectionUrl, image: socialImage?.url,
+    projectLicenseSpdx: projectContentLicense().spdx,
+    audio: audio ? { url: audio.url, durationSeconds: audio.duration_seconds } : undefined,
+  }),
+];
 ---
-<Base image={socialImage} title={`${document.viTitle} · ${uid.toUpperCase()} · Kinh Tạng Pāli Việt`} description={`${uid.toUpperCase()} — ${document.viTitle}, thuộc ${collection.titleVi}. Đọc Pāli và các bản dịch đối chiếu từng đoạn; bản Việt của dự án: ${statusLabel}.`}>
+<Base image={socialImage} type="article" schema={seoSchema} title={suttaTitle(seoInput)} description={suttaDescription(seoInput)}>
   <div class="reading-progress" aria-hidden="true"></div>
   <main id="main-content" tabindex="-1" class="page reader-page" data-native-reader data-native-uid={uid} data-native-title={document.viTitle}>
     {trail.length > 0 && <span data-pagefind-meta="trail[data-trail]" data-trail={[collection.titleVi, ...trail.map((node) => groupTitle(node).primary)].join(' › ')}></span>}

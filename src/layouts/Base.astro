@@ -2,6 +2,10 @@
 import { withBase } from '../lib/url';
 import { creditSummary } from '../lib/canon/tooling';
 import BrandMark from '../components/BrandMark.astro';
+import { getImage } from 'astro:assets';
+import defaultShare from '../assets/home/samadhi-buddha.jpg';
+import visualAssets from '../../source/visual-assets.json';
+import { SITE_EDITOR, SITE_NAME, siteSchema } from '../lib/seo';
 
 interface Props {
   title?: string;
@@ -9,13 +13,25 @@ interface Props {
   noindex?: boolean;
   /** Absolute URL of a social preview image, with its alt text. */
   image?: { url: string; alt: string };
+  /** `article` for a sutta; everything else is a `website` page. */
+  type?: 'website' | 'article';
+  /** Extra JSON-LD nodes (breadcrumbs, the sutta as a CreativeWork…), merged into one @graph. */
+  schema?: Record<string, unknown>[];
 }
 const {
   title = 'Kinh Tạng Pāli Việt',
   description = 'Đọc Kinh tạng Pāli tiếng Việt, đối chiếu từng đoạn với Pāli và bản English. Tra cứu năm bộ Nikāya, nguồn văn bản và lịch sử biên tập.',
   noindex = false,
-  image,
+  image: pageImage,
+  type = 'website',
+  schema = [],
 } = Astro.props;
+// Pages without their own cover share the home hero, so every link preview has an image.
+const fallbackAlt = visualAssets.images.find(entry => entry.id === 'samadhi-buddha')!.alt;
+const image = pageImage ?? {
+  url: new URL((await getImage({ src: defaultShare, width: 1200, format: 'jpeg', quality: 80 })).src, Astro.site).href,
+  alt: fallbackAlt,
+};
 
 const assistance = creditSummary();
 const navigation = [
@@ -28,19 +44,27 @@ const navigation = [
 const activePath = Astro.url.pathname.replace(/\/$/, '');
 const isCurrent = (path: string) => activePath === withBase(path).replace(/\/$/, '');
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const homeUrl = new URL(withBase(), Astro.site).href;
 const pageSchema = {
-  '@context': 'https://schema.org', '@type': 'WebPage',
-  '@id': canonical, url: canonical, name: title, description, inLanguage: 'vi',
-  isPartOf: { '@type': 'WebSite', name: 'Kinh Tạng Pāli Việt', url: new URL(withBase(), Astro.site).href },
+  '@context': 'https://schema.org',
+  '@graph': [
+    siteSchema(homeUrl, new URL(withBase('apple-touch-icon.png'), Astro.site).href),
+    {
+      '@type': 'WebPage', '@id': canonical, url: canonical, name: title, description, inLanguage: 'vi',
+      isPartOf: { '@id': `${homeUrl}#website` },
+      primaryImageOfPage: { '@type': 'ImageObject', url: image.url },
+    },
+    ...schema,
+  ],
 };
 ---
 <!doctype html>
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="author" content="Lê Việt Hồng (Cư Sĩ Chánh Niệm)" />
+    <meta name="author" content={SITE_EDITOR} />
     <meta name="generator" content={Astro.generator} />
     <meta name="google-site-verification" content="Ydzx5wL5Yz9xT3ASFAU_l67uQgb5iIQBITZJjuA2EAE" />
     <script is:inline async src="https://www.googletagmanager.com/gtag/js?id=G-S46SKHJTPB"></script>
@@ -53,18 +77,21 @@ const pageSchema = {
     <title>{title}</title>
     <link rel="canonical" href={canonical} />
     <meta name="robots" content={noindex ? 'noindex,follow' : 'index,follow'} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={type} />
     <meta property="og:locale" content="vi_VN" />
-    <meta property="og:site_name" content="Kinh Tạng Pāli Việt" />
+    <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    {image && <meta property="og:image" content={image.url} />}
-    {image && <meta property="og:image:alt" content={image.alt} />}
-    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    <meta property="og:image" content={image.url} />
+    <meta property="og:image:alt" content={image.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={image.url} />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <script is:inline type="application/ld+json" set:html={JSON.stringify(pageSchema).replace(/</g, '\\u003c')} />
+    <link rel="sitemap" type="application/xml" href={withBase('sitemap.xml')} />
+    <link rel="alternate" type="text/plain" href={withBase('llms.txt')} title="Tóm tắt cho công cụ AI (llms.txt)" />
     <link rel="icon" href={withBase('favicon.ico')} type="image/x-icon" sizes="16x16 32x32" />
     <link rel="icon" href={withBase('favicon-32.png')} type="image/png" sizes="32x32" />
     <link rel="icon" href={withBase('favicon.svg')} type="image/svg+xml" sizes="any" />

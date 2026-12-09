@@ -2,13 +2,21 @@
 import Base from '../layouts/Base.astro';
 import CollectionCard from '../components/CollectionCard.astro';
 import HomeImage from '../components/HomeImage.astro';
-import { COLLECTIONS, collectionProgress } from '../lib/canon/load';
+import { COLLECTIONS, collectionProgress, loadCatalog, projectContentLicense } from '../lib/canon/load';
+import { faqSchema, homeFaq } from '../lib/home-faq';
+import { clampDescription } from '../lib/seo';
+
+const faq = homeFaq({
+  collections: COLLECTIONS.map((item) => ({ titleVi: item.titleVi, titlePali: item.titlePali, texts: loadCatalog(item.code).texts.length })),
+  projectLicenseSpdx: projectContentLicense().spdx,
+});
 import { creditGroups, creditLabel, supportTools } from '../lib/canon/tooling';
 import { withBase } from '../lib/url';
 ---
 <Base
-  title="Đọc Kinh Trung Bộ Pāli–Việt · Kinh Tạng Pāli Việt"
-  description="Tra cứu Kinh Trung Bộ và các bộ Nikāya; đối chiếu Pāli với English khi có, xem bản Việt của dự án cùng trạng thái biên tập và nguồn theo từng đoạn."
+  title="Kinh Tạng Pāli Việt · Đọc & nghe kinh Phật Nikāya song ngữ Pāli–Việt"
+  description={clampDescription('Thư viện kinh Phật Nguyên thủy: Trường Bộ, Trung Bộ, Tương Ưng, Tăng Chi, Tiểu Bộ (Pháp Cú). Đọc song ngữ Pāli–Việt, nghe kinh, đối chiếu bản Thích Minh Châu.')}
+  schema={[faqSchema(faq)]}
 >
   <main id="main-content" tabindex="-1" class="page home">
     <section class="hero">
@@ -36,6 +44,23 @@ import { withBase } from '../lib/url';
           const progress = collectionProgress(collection.code);
           return <CollectionCard collection={collection} {...progress} />;
         })}
+      </div>
+    </section>
+
+    <section id="hoi-dap" class="faq-section" aria-labelledby="hoi-dap-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">HỎI ĐÁP</p>
+          <h2 id="hoi-dap-heading">Về Kinh tạng Pāli và website</h2>
+        </div>
+      </div>
+      <div class="faq-list">
+        {faq.map((entry) => (
+          <details>
+            <summary>{entry.question}</summary>
+            <p>{entry.answer}</p>
+          </details>
+        ))}
       </div>
     </section>
 

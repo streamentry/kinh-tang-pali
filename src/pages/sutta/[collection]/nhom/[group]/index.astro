@@ -8,6 +8,7 @@
  * own pages, so a search never returns the same scripture twice.
  */
 import Base from '../../../../../layouts/Base.astro';
+import { breadcrumbSchema, SITE_NAME } from '../../../../../lib/seo';
 import CollectionAudio from '../../../../../components/CollectionAudio.astro';
 import GroupBreadcrumb from '../../../../../components/GroupBreadcrumb.astro';
 import GroupList from '../../../../../components/GroupList.astro';
@@ -83,7 +84,11 @@ const sibling = (entry?: typeof node) => entry && { href: withBase(groupHref(cod
 const previousSibling = sibling(siblings.previous);
 const nextSibling = sibling(siblings.next);
 ---
-<Base title={`${title.primary} · ${collection.titleVi} · Kinh Tạng Pāli Việt`} description={description}>
+<Base title={`${title.primary} · ${collection.titleVi} · Kinh Tạng Pāli Việt`} description={description} schema={[breadcrumbSchema([
+  { name: SITE_NAME, url: new URL(withBase(''), Astro.site).href },
+  { name: collection.titleVi, url: new URL(withBase(`sutta/${code}/`), Astro.site).href },
+  ...trail.map((entry) => ({ name: groupTitle(entry).primary, url: new URL(withBase(groupHref(code, entry.id)), Astro.site).href })),
+])]}>
   <main id="main-content" tabindex="-1" class="page group-page">
     <GroupBreadcrumb collection={collection} trail={trail} lastIsCurrent />
     <header class="group-header" data-pagefind-body data-pagefind-filter="type:Nhóm">
