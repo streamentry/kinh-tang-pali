@@ -404,6 +404,7 @@ export function fillableSegments(collection: CollectionCode, uid: string): strin
 
 export function assertStoreIntegrity(): string[] {
   const errors: string[] = [];
+  const lock = loadLock();
   const { schemaVersion, layers, readingOrder: order, englishCoverage } = loadStoreManifest();
   if (schemaVersion !== 1) errors.push(`source/layers.yaml: unsupported schemaVersion ${schemaVersion}`);
 
@@ -434,7 +435,7 @@ export function assertStoreIntegrity(): string[] {
   for (const layer of layers) {
     if (layer.location.type !== 'upstream' || layer.location.rootEdition) continue;
     const path = layer.location.path;
-    const declared = loadLock().referenceEditions.find((edition) => edition.path === path);
+    const declared = lock.referenceEditions.find((edition) => edition.path === path);
     if (!declared) {
       errors.push(`source/layers.yaml: layer '${layer.id}' points at ${path}, which the lock does not pin`);
       continue;
@@ -458,9 +459,18 @@ export function assertStoreIntegrity(): string[] {
         errors.push(`source/suttacentral.lock.json: edition ${path} has an incomplete license block `
           + '(holder, basis and statementFrom are all required)');
       }
-      if (declared.license.group === 'third-party' && declared.license.spdx === 'CC0-1.0') {
+      const pinnedBilaraLicense = `https://github.com/suttacentral/bilara-data/blob/${lock.commit}/LICENSE.md#L3`;
+      const specificPinnedCc0 = path === 'translation/en/sujato'
+        && declared.license.spdx === 'CC0-1.0'
+        && declared.license.statementFrom === pinnedBilaraLicense
+        && declared.license.statementBlobSha === 'c155eef42a6314444acc74b0df4ce894f70ef730'
+        && /^[a-f0-9]{40}$/.test(declared.license.statementBlobSha ?? '')
+        && declared.license.statementFrom.includes(lock.commit)
+        && declared.license.basis.includes('all translations created in Bilara and supported by SuttaCentral');
+      if (declared.license.group === 'third-party' && declared.license.spdx === 'CC0-1.0'
+          && !specificPinnedCc0) {
         errors.push(`source/suttacentral.lock.json: edition ${path} is third-party but claims CC0; `
-          + 'SuttaCentral places most scripture translations under the translator\'s own copyright');
+          + 'only an edition with exact pinned upstream CC0 evidence may use this classification');
       }
     }
   }
