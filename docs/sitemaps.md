@@ -7,8 +7,8 @@ site; URL tuyệt đối lấy từ `site` và `base` trong `astro.config.mjs`. 
 
 https://streamentry.github.io/kinh-tang-pali/sitemap.xml
 
-Sitemap liệt kê trang canonical có thể lập chỉ mục, kể cả các bài có bản dịch
-đang biên tập. Trang tìm kiếm và trang đọc liên tục được đánh dấu `noindex` và
+Sitemap trang chung bao gồm thư mục audio /audio/. Sitemap liệt kê trang
+canonical có thể lập chỉ mục, kể cả các bài có bản dịch đang biên tập. Trang tìm kiếm và trang đọc liên tục được đánh dấu `noindex` và
 không nằm trong sitemap. Sitemap không bảo đảm trang được thu thập, lập chỉ mục,
 xếp hạng hay được công cụ AI trích dẫn.
 

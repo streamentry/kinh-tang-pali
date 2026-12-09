@@ -145,6 +145,89 @@ mark { color: var(--ink); background: var(--accent-soft); }
 .editorial-banner, .layer-absent, .legacy-range-note { border: 1px solid var(--warning-line); background: var(--warning-soft); color: var(--warning); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); font-size: .8125rem; }
 .editorial-banner { margin-block: var(--space-5); }
 .provenance-line { color: var(--muted); font-size: .75rem; }
+
+.audio-archive-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  margin-block: var(--space-6) var(--space-7);
+}
+.audio-archive-card {
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.audio-archive-card h2 {
+  margin: 0 0 var(--space-3);
+  font-size: clamp(1.3rem, 2vw, 1.7rem);
+  line-height: 1.45;
+  letter-spacing: -.02em;
+}
+.audio-archive-card p:not(.eyebrow) {
+  max-width: 65ch;
+  color: var(--muted);
+  font-size: .9375rem;
+}
+.audio-archive-card > a,
+.audio-directory-help > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  font-weight: 600;
+}
+.audio-directory-help { margin-top: var(--space-7); }
+
+.sutta-youtube-links {
+  margin-block: var(--space-5) var(--space-7);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.sutta-youtube-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.sutta-youtube-heading .eyebrow { margin-bottom: var(--space-1); }
+.sutta-youtube-heading h2 {
+  margin: 0;
+  font: 600 .9375rem/1.6 var(--font-ui);
+  letter-spacing: 0;
+}
+.youtube-links-count { color: var(--muted); font-size: .75rem; }
+.sutta-youtube-links ul {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.sutta-youtube-links li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.youtube-link-copy p { margin: 0; color: var(--ink); font-size: .875rem; }
+.youtube-link-copy span { color: var(--muted); font-size: .75rem; }
+.sutta-youtube-links li > a {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--control-height);
+  padding-inline: var(--space-2);
+  font-size: .8125rem;
+}
+@media (max-width: 760px) {
+  .audio-archive-grid { grid-template-columns: 1fr; }
+  .audio-archive-card { padding: var(--space-4); }
+  .sutta-youtube-links li { align-items: flex-start; }
+}
 .sutta-summary { border-left: 2px solid var(--accent); background: var(--surface-soft); margin-block: var(--space-6); padding: var(--space-5) var(--space-6); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .sutta-summary h2 { font-family: var(--font-ui); font-size: .8125rem; font-weight: 600; color: var(--accent); }
 .sutta-summary p { max-width: 80ch; font-size: .9375rem; line-height: 1.85; }

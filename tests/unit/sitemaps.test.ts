@@ -4,10 +4,15 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { sitemapPaths } from '../../src/lib/sitemap';
 
 const checker = resolve('scripts/check-sitemaps.py');
 const origin = 'https://example.org/site/';
 const ns = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+
+test('the pages sitemap includes the public audio directory', () => {
+  assert.ok(sitemapPaths('pages').includes('audio/'));
+});
 
 test('built sitemap parser accepts valid XML and rejects broken, out-of-scope, or unlisted files', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sitemaps-'));
