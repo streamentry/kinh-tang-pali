@@ -5,8 +5,7 @@
  * group directories so a text looks the same in both, and so both request the same image
  * variants — a group page must not multiply the cover thumbnails the build produces.
  */
-import { Image } from 'astro:assets';
-import { coverFor } from '../lib/canon/covers';
+import { coverFor, coverPreviewCandidates, COVER_THUMBNAIL_FORMAT, COVER_THUMBNAIL_QUALITY, COVER_THUMBNAIL_WIDTHS } from '../lib/canon/covers';
 import { STATUS_LABEL } from '../lib/canon/status-label';
 import type { SuttaAudio } from '../lib/canon/audio';
 import type { CollectionCode } from '../lib/canon/types';
@@ -19,11 +18,14 @@ interface Props {
 }
 const { code, item, withCovers } = Astro.props;
 const cover = withCovers ? coverFor(item.uid) : undefined;
+const thumbCandidates = cover ? coverPreviewCandidates(cover, COVER_THUMBNAIL_WIDTHS, COVER_THUMBNAIL_QUALITY, COVER_THUMBNAIL_FORMAT) : [];
+const thumb = thumbCandidates.at(-1);
+const thumbHeight = cover && thumb ? Math.round(cover.assetHeight * thumb.width / cover.assetWidth) : 0;
 ---
 <li data-audio-row={item.audio ? item.uid : undefined}>
   <a href={withBase(`sutta/${code}/${item.uid}/`)}>
-    {withCovers && (cover
-      ? <Image class="list-thumb" src={cover.image} alt="" width={240} widths={[144, 240]} sizes="4.5rem" format="webp" quality={70} loading="lazy" style={cover.focus ? `object-position: ${cover.focus}` : undefined} />
+    {withCovers && (thumb
+      ? <img class="list-thumb" src={withBase(thumb.path)} srcset={thumbCandidates.map((candidate) => `${withBase(candidate.path)} ${candidate.width}w`).join(', ')} alt="" width={thumb.width} height={thumbHeight} sizes="4.5rem" loading="lazy" decoding="async" style={cover?.focus ? `object-position: ${cover.focus}` : undefined} />
       : <span class="list-thumb" aria-hidden="true"></span>)}
     <span class="uid">{item.uid.toUpperCase()}</span>
     <span class="sutta-title">{item.title}</span>

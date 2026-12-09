@@ -8,9 +8,9 @@
  * The cover's author and terms are printed right under it. A cover is someone else's work
  * under its own licence, and the page is where a reader meets it.
  */
-import { getImage } from 'astro:assets';
-import { coverFor, licenceLabel } from '../lib/canon/covers';
+import { coverFor, coverPreviewCandidates, COVER_MASTHEAD_FORMAT, COVER_MASTHEAD_QUALITY, COVER_MASTHEAD_WIDTHS, licenceLabel } from '../lib/canon/covers';
 import { STATUS_LABEL } from '../lib/canon/status-label';
+import { withBase } from '../lib/url';
 
 interface Props {
   uid: string;
@@ -26,22 +26,21 @@ interface Props {
 const { uid, collectionTitle, collectionPali, viTitle, paliTitle, status, readingMinutes, segmentCount, audioMinutes } = Astro.props;
 const cover = coverFor(uid);
 const label = STATUS_LABEL[status] ?? status;
-// Vite already emits the verified source image. Reuse it as the largest candidate
-// instead of generating a second full-size WebP for every sutta.
-const coverSrcset = cover ? [
-  ...await Promise.all([800, 1120].filter((width) => width < cover.image.width).map(async (width) => {
-    const image = await getImage({ src: cover.image, width, format: 'webp', quality: 78 });
-    return `${image.src} ${width}w`;
-  })),
-  `${cover.image.src} ${cover.image.width}w`,
-].join(', ') : undefined;
+const coverCandidates = cover ? coverPreviewCandidates(cover, COVER_MASTHEAD_WIDTHS, COVER_MASTHEAD_QUALITY, COVER_MASTHEAD_FORMAT) : [];
+const coverImage = coverCandidates.at(-1);
+const coverImageSrc = coverImage ? withBase(coverImage.path) : undefined;
+const coverImageSrcset = coverCandidates.map((candidate) => `${withBase(candidate.path)} ${candidate.width}w`).join(', ');
+const coverImageWidth = coverImage?.width ?? 0;
+const coverImageHeight = cover
+  ? Math.round(cover.assetHeight * coverImageWidth / cover.assetWidth)
+  : 0;
 ---
 <header class:list={['sutta-masthead', cover && 'has-cover']}>
-  {cover && (
+  {cover && coverImage && coverImageSrc && (
     <>
       <div class="cover-media">
-        <img src={cover.image.src} srcset={coverSrcset} alt={cover.altVi}
-          width={cover.image.width} height={cover.image.height} sizes="(min-width: 76rem) 70rem, 100vw"
+        <img src={coverImageSrc} srcset={coverImageSrcset} alt={cover.altVi}
+          width={coverImageWidth} height={coverImageHeight} sizes="(min-width: 76rem) 70rem, 100vw"
           loading="eager" fetchpriority="high" decoding="async" style={cover.focus ? `object-position: ${cover.focus}` : undefined} />
       </div>
       <p class="cover-credit" data-pagefind-ignore>
