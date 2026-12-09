@@ -11,6 +11,9 @@ export interface PlaybackStatus {
   rate: number;
   completed: boolean;
   queueRemaining: number;
+  previousAvailable: boolean;
+  autoNext: boolean;
+  preferenceError: string | null;
   stopAfterCurrent: boolean;
 }
 export interface PlaybackPersistence { pendingCount: number; error: string | null }
@@ -65,7 +68,8 @@ interface Session {
 
 const idle: PlaybackStatus = {
   position: 0, duration: 0, playing: false, loading: false, error: null,
-  rate: 1, completed: false, queueRemaining: 0, stopAfterCurrent: false,
+  rate: 1, completed: false, queueRemaining: 0, previousAvailable: false, autoNext: true,
+  preferenceError: null, stopAfterCurrent: false,
 };
 const saveError = 'Chưa lưu được vị trí nghe trên thiết bị. Hãy thử lưu lại.';
 const bound = (value: number, duration: number) => Math.max(0, Math.min(Number.isFinite(value) ? value : 0, duration));
@@ -81,6 +85,8 @@ export class PlaybackController {
   private listeners = new Set<() => void>();
   private session: Session | null = null;
   private queue: NativeTrack[] = [];
+  private history: NativeTrack[] = [];
+  private autoNext = true;
   private lastSaveAttemptAt = 0;
   private lastCapturedSignature = '';
   private pendingSaves = new Map<string, SavedListening>();
@@ -89,7 +95,17 @@ export class PlaybackController {
     private store: ProgressStore | null,
     private platform: PlaybackPlatform,
     private now: () => number = Date.now,
-  ) {}
+  ) {
+    try {
+      this.autoNext = store?.getAutoNext() ?? true;
+      this.snapshot = { ...this.snapshot, status: { ...this.snapshot.status, autoNext: this.autoNext } };
+    } catch {
+      this.snapshot = { ...this.snapshot, status: {
+        ...this.snapshot.status, autoNext: true,
+        preferenceError: 'Không đọc được cài đặt tự chuyển bài. Tạm thời đang bật.',
+      } };
+    }
+  }
 
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {
@@ -168,6 +184,17 @@ export class PlaybackController {
     });
   }
 
+  private latestListening(track: NativeTrack): SavedListening | null {
+    const stored = this.store?.getListening(track) ?? null;
+    const pending = this.pendingSaves.get(trackKey(track));
+    return pending && (!stored || pending.updatedAt >= stored.updatedAt) ? pending : stored;
+  }
+
+  private remember(track: NativeTrack) {
+    this.history.push(track);
+    if (this.history.length > 100) this.history.shift();
+  }
+
   /** Capture before switching/releasing native resources, then synchronously
    * retry every pending recording. Failures remain visible even with no player.
    * The OS can still kill in-memory unsaved data if storage stays unavailable. */
@@ -188,8 +215,10 @@ export class PlaybackController {
 
   retrySaves = (): boolean => this.flush();
 
-  playTrack = (track: NativeTrack, startSeconds?: number, queue: NativeTrack[] = []) => {
-    if (!isNativeTrack(track) || queue.some(item => !isNativeTrack(item) || item.version.id !== track.version.id)) {
+  playTrack = (track: NativeTrack, startSeconds?: number, queue: NativeTrack[] = [], previousQueue?: NativeTrack[]) => {
+    if (!isNativeTrack(track)
+      || queue.some(item => !isNativeTrack(item) || item.version.id !== track.version.id)
+      || previousQueue?.some(item => !isNativeTrack(item) || item.version.id !== track.version.id)) {
       this.update({ error: 'Thông tin audio không hợp lệ. Hãy mở lại bài trên thư viện.' });
       return;
     }
@@ -200,18 +229,20 @@ export class PlaybackController {
     const sameTrack = this.snapshot.track && trackKey(this.snapshot.track) === trackKey(track);
     if (sameTrack && this.session?.ready && startSeconds === undefined && !this.snapshot.status.completed && !this.snapshot.status.error) {
       this.queue = [...queue];
-      this.update({ queueRemaining: this.queue.length, stopAfterCurrent: false });
+      if (previousQueue) this.history = previousQueue.slice(-100);
+      this.update({ queueRemaining: this.queue.length, previousAvailable: this.history.length > 0,
+        autoNext: this.autoNext, stopAfterCurrent: false });
       this.resume();
       return;
     }
     this.flush();
+    if (previousQueue) this.history = previousQueue.slice(-100);
+    else if (!sameTrack) this.history = [];
     let position = startSeconds;
     let rate = this.snapshot.status.rate;
     if (position === undefined) {
       try {
-        const stored = this.store?.getListening(track);
-        const pending = this.pendingSaves.get(trackKey(track));
-        const saved = pending && (!stored || pending.updatedAt >= stored.updatedAt) ? pending : stored;
+        const saved = this.latestListening(track);
         position = saved && !saved.completed ? saved.position : track.version.start_seconds;
         rate = saved?.rate ?? rate;
       } catch (error) {
@@ -220,7 +251,7 @@ export class PlaybackController {
       }
     }
     this.queue = [...queue];
-    this.update({ rate, stopAfterCurrent: false });
+    this.update({ rate, autoNext: this.autoNext, preferenceError: null, stopAfterCurrent: false });
     this.load(track, position, true);
   };
 
@@ -232,6 +263,7 @@ export class PlaybackController {
     this.update({
       position: bound(seconds, track.version.duration_seconds), duration: track.version.duration_seconds,
       playing: false, loading: true, error: null, completed: false, queueRemaining: this.queue.length,
+      previousAvailable: this.history.length > 0,
     }, track);
     try {
       const remainingParts = parts.slice(location.index);
@@ -293,8 +325,11 @@ export class PlaybackController {
       } else {
         this.update({ position: status.duration, playing: false, loading: false, completed: true });
         this.flush();
-        const next = resume ? this.queue.shift() : undefined;
-        if (next) this.load(next, next.version.start_seconds, true);
+        const next = resume && this.autoNext ? this.queue.shift() : undefined;
+        if (next) {
+          this.remember(track);
+          this.load(next, next.version.start_seconds, true);
+        }
         else this.release(); // Remove a dead lock-screen Play action at EOF.
       }
       return;
@@ -384,12 +419,61 @@ export class PlaybackController {
 
   skip = (seconds: number) => { this.seek(this.snapshot.status.position + seconds); };
 
+  /** Move to the next track in this listening queue, saving the current offset. */
+  nextTrack = (): boolean => {
+    const current = this.snapshot.track;
+    const next = this.queue.shift();
+    if (!current || !next) return false;
+    const resume = this.snapshot.status.completed || (this.session?.desiredPlaying ?? this.snapshot.status.playing);
+    this.flush();
+    this.remember(current);
+    this.load(next, next.version.start_seconds, resume);
+    return true;
+  };
+
+  /** Return to the last track heard in this queue and resume its saved offset. */
+  previousTrack = (): boolean => {
+    const current = this.snapshot.track;
+    const previous = this.history[this.history.length - 1];
+    if (!current || !previous) return false;
+    let saved: SavedListening | null;
+    try { saved = this.latestListening(previous); }
+    catch {
+      this.update({ error: 'Không đọc được vị trí nghe đã lưu. Dữ liệu vẫn được giữ lại.' });
+      return false;
+    }
+    const position = saved && !saved.completed ? saved.position : previous.version.start_seconds;
+    const resume = this.snapshot.status.completed || (this.session?.desiredPlaying ?? this.snapshot.status.playing);
+    this.flush();
+    this.history.pop();
+    this.queue.unshift(current);
+    this.update({ rate: saved && !saved.completed ? saved.rate : this.snapshot.status.rate,
+      queueRemaining: this.queue.length, previousAvailable: this.history.length > 0, stopAfterCurrent: false });
+    this.load(previous, position, resume);
+    return true;
+  };
+
   setRate = (rate: number) => {
     if (!Number.isFinite(rate) || rate < 0.5 || rate > 2) return;
     this.update({ rate });
     try { if (this.session?.ready) this.session.player.setRate(rate); }
     catch (error) { this.fail(error); }
     this.flush();
+  };
+
+  setAutoNext = (enabled: boolean) => {
+    this.autoNext = enabled;
+    let preferenceError: string | null = null;
+    try { this.store?.setAutoNext(enabled); }
+    catch { preferenceError = 'Cài đặt chỉ được giữ đến khi đóng ứng dụng.'; }
+    this.update({ autoNext: enabled, preferenceError });
+    // If the current item already ended while auto-next was off, enabling it
+    // starts the next queued item immediately instead of leaving playback stuck.
+    if (enabled && this.snapshot.status.completed && this.queue.length > 0) {
+      const next = this.queue.shift()!;
+      if (this.snapshot.track) this.remember(this.snapshot.track);
+      this.load(next, next.version.start_seconds, true);
+    }
   };
 
   /** Finish every part of this reading, then stop instead of starting another
@@ -406,8 +490,9 @@ export class PlaybackController {
     const saved = this.flush();
     this.release();
     this.queue = [];
+    this.history = [];
     this.lastCapturedSignature = '';
-    this.update({ ...idle }, null);
+    this.update({ ...idle, autoNext: this.autoNext, preferenceError: null }, null);
     return saved;
   };
 

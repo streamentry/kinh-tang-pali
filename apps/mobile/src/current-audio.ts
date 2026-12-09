@@ -1,13 +1,31 @@
 import { isTrustedPageUrl, parseAudioManifest, type NativeTrack } from '../../../src/lib/native/protocol';
+import { parsePlaylist } from '../../../src/lib/audio/playlist';
+
+type CollectionCode = 'dn' | 'mn' | 'sn' | 'an' | 'kn';
+interface AudioRoute { collection: CollectionCode; uid: string }
+export interface CurrentAudioPlaylist {
+  track: NativeTrack;
+  previous: NativeTrack[];
+  next: NativeTrack[];
+}
+
+function routeFor(saved: NativeTrack, siteUrl: string): AudioRoute {
+  if (!isTrustedPageUrl(saved.pageUrl, siteUrl)) throw new Error('Bài nghe thuộc một thư viện khác.');
+  const match = new URL(saved.pageUrl).pathname.match(/\/sutta\/(mn|dn|sn|an|kn)\/([a-z][a-z0-9.-]*)\/$/);
+  if (!match || match[2] !== saved.uid) throw new Error('Không xác định được bài nghe. Hãy mở lại bài trong thư viện.');
+  return { collection: match[1] as CollectionCode, uid: match[2] };
+}
+
+export function audioCollectionFor(saved: NativeTrack, siteUrl: string): CollectionCode {
+  return routeFor(saved, siteUrl).collection;
+}
 
 /** Resolve a saved listening record against today's website before resuming.
  * Bookmarks/progress persist locally; cached editorial metadata is not authority. */
 export async function currentAudioTrack(
   saved: NativeTrack, siteUrl: string, fetcher: typeof fetch = fetch, signal?: AbortSignal,
 ): Promise<NativeTrack> {
-  if (!isTrustedPageUrl(saved.pageUrl, siteUrl)) throw new Error('Bài nghe thuộc một thư viện khác.');
-  const route = new URL(saved.pageUrl).pathname.match(/\/sutta\/(mn|dn|sn|an|kn)\/([a-z][a-z0-9.-]*)\/$/);
-  if (!route || route[2] !== saved.uid) throw new Error('Không xác định được bài nghe. Hãy mở lại bài trong thư viện.');
+  const route = routeFor(saved, siteUrl);
   const controller = new AbortController();
   const abort = () => controller.abort();
   const checkAborted = () => {
@@ -23,7 +41,7 @@ export async function currentAudioTrack(
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
     checkAborted();
-    const endpoint = new URL(`app/audio/${route[1]}/${saved.uid}.json`, siteUrl);
+    const endpoint = new URL(`app/audio/${route.collection}/${saved.uid}.json`, siteUrl);
     const response = await fetcher(endpoint.href, { signal: controller.signal, cache: 'no-cache' });
     checkAborted();
     if (!response.ok) throw new Error('Bản audio hiện chưa có trên website. Hãy mở lại bài trong thư viện.');
@@ -34,6 +52,65 @@ export async function currentAudioTrack(
     const track = tracks.find(item => item.version.id === saved.version.id);
     if (!track) throw new Error('Bản audio đã chọn không còn được phát hành. Hãy chọn lại bản nghe trong thư viện.');
     return track;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/** Refresh the selected recording and its neighbors from one current playlist. */
+export async function currentAudioPlaylist(
+  saved: NativeTrack, siteUrl: string, fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<CurrentAudioPlaylist> {
+  const route = routeFor(saved, siteUrl);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const checkAborted = () => {
+    if (!controller.signal.aborted) return;
+    const error = new Error('Đã hủy mở bản audio.');
+    error.name = 'AbortError';
+    throw error;
+  };
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    checkAborted();
+    const endpoint = new URL(`audio-playlists/${route.collection}/all.json`, siteUrl);
+    const response = await fetcher(endpoint.href, { signal: controller.signal, cache: 'no-cache' });
+    checkAborted();
+    if (!response.ok) throw new Error('Danh sách audio hiện chưa có trên website.');
+    const json: unknown = await response.json();
+    checkAborted();
+    const count = Array.isArray(json) ? json.length : 0;
+    const playlist = parsePlaylist(json, count);
+    const index = playlist.findIndex(item => item.uid === route.uid);
+    if (index < 0) throw new Error('Bài nghe không còn trong danh sách hiện hành.');
+
+    const asNativeTrack = (item: (typeof playlist)[number]): NativeTrack | null => {
+      const version = item.versions.find(candidate => candidate.id === saved.version.id);
+      return version ? {
+        uid: item.uid, title: item.title,
+        pageUrl: new URL(`sutta/${route.collection}/${item.uid}/`, siteUrl).href,
+        version,
+      } : null;
+    };
+    const track = asNativeTrack(playlist[index]);
+    if (!track) throw new Error('Bản audio đã chọn không còn được phát hành. Hãy chọn lại bản nghe trong thư viện.');
+
+    const previous: NativeTrack[] = [];
+    for (let cursor = index - 1; cursor >= 0; cursor--) {
+      const item = asNativeTrack(playlist[cursor]);
+      if (!item) break;
+      previous.unshift(item);
+    }
+    const next: NativeTrack[] = [];
+    for (let cursor = index + 1; cursor < playlist.length; cursor++) {
+      const item = asNativeTrack(playlist[cursor]);
+      if (!item) break;
+      next.push(item);
+    }
+    return { track, previous, next };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);

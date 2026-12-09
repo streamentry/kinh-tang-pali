@@ -17,6 +17,8 @@ keystore="${ANDROID_UPLOAD_KEYSTORE:-$HOME/.config/kinh-tang-pali/upload-keystor
 keychain_value="$(security find-generic-password -s kinh-tang-pali-android-upload-keystore -a upload -w)"
 export JAVA_HOME="${JAVA_HOME_21:-$(/usr/libexec/java_home -v 21)}"
 
+npm --prefix ../.. run source:sync:manifest
+npm --prefix ../.. run mobile:database
 ./node_modules/.bin/expo prebuild --platform android --clean --no-install
 
 # Signing values go through the environment, not argv, so they never show in `ps`.

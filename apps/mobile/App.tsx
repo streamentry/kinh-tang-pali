@@ -7,12 +7,14 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import {
   isTrustedPageUrl, normalizePageUrl, trackKey, WEBSITE_URL,
-  type PageInfo, type ReadingPosition,
+  type NativeTrack, type PageInfo, type ReadingPosition,
 } from '../../src/lib/native/protocol';
 import { openProgressStore, type Bookmark, type ProgressStore, type SavedListening, type SavedReading } from './src/storage';
+import { resolveReadingAppLink } from './src/app-links';
 import { usePlayback } from './src/usePlayback';
-import { currentAudioTrack } from './src/current-audio';
-import { ReaderView, type ReaderHandle } from './src/ReaderView';
+import { currentAudioPlaylist, currentAudioTrack } from './src/current-audio';
+import { NativeReaderScreen, type NativeReaderHandle } from './src/NativeReaderScreen';
+import { useOfflineTextDatabase } from './src/offline-text-database';
 import { ListeningSaveNotice, MiniPlayer, PlayerSheet } from './src/PlayerSheet';
 import { NavigationRequests } from './src/navigation-requests';
 import { Button, clock, dateLabel, EmptyState, Icon, IconButton, ProgressBar, Section, ui, type IconName } from './src/ui';
@@ -21,6 +23,7 @@ import identity from './app-identity.json';
 
 const configuredSite = process.env.EXPO_PUBLIC_SITE_URL ?? WEBSITE_URL;
 const SITE_URL = configuredSite.endsWith('/') ? configuredSite : `${configuredSite}/`;
+const APP_SCHEME = process.env.EXPO_PUBLIC_APP_VARIANT === 'preview' ? 'kinhtangpali-preview' : 'kinhtangpali';
 type Tab = 'home' | 'reader' | 'saved';
 type Records = { readings: SavedReading[]; listenings: SavedListening[]; bookmarks: Bookmark[] };
 type StorageIssue = { kind: 'history' | 'reading' | 'reader' | 'bookmark'; message: string; pageUrl?: string };
@@ -54,20 +57,21 @@ function Companion({ store }: { store: ProgressStore }) {
   const [history, setHistory] = useState(false);
   const [records, setRecords] = useState<Records>(emptyRecords);
   const [storageError, setStorageError] = useState<StorageIssue | null>(null);
-  const [destination, setDestination] = useState<{ url: string; key: number; position?: ReadingPosition } | null>(null);
   const [page, setPage] = useState<PageInfo>({ url: SITE_URL, title: 'Thư viện', uid: null });
+  const [incomingLink, setIncomingLink] = useState<string | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [playerVisible, setPlayerVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [resolvingAudio, setResolvingAudio] = useState(false);
-  const reader = useRef<ReaderHandle>(null);
+  const reader = useRef<NativeReaderHandle>(null);
   const audioRequest = useRef(0);
   const audioAbort = useRef<AbortController | null>(null);
   const navigation = useRef(new NavigationRequests()).current;
   const backupOperation = useRef(false);
   const sequence = useRef(0);
   const playback = usePlayback(store);
+  const offlineDatabase = useOfflineTextDatabase();
   const refresh = useCallback((retry = false) => {
     try {
       setRecords({
@@ -97,17 +101,29 @@ function Companion({ store }: { store: ProgressStore }) {
       Alert.alert('Không mở được bài', 'Liên kết này không thuộc thư viện đã chọn.'); return;
     }
     void navigation.afterCapture(() => reader.current?.capture(), () => {
-      setPage({ url, title: 'Thư viện', uid: null });
-      setCanGoBack(false);
-      setDestination({ url, key: ++sequence.current, position });
       setTab('reader');
+      void (async () => {
+        const opened = await reader.current?.navigate(url, position);
+        if (opened === false) Alert.alert('Bài chưa có trong thư viện', 'Chọn một bài trong năm bộ Nikāya đã lưu trên thiết bị.');
+      })();
     });
   }, [navigation]);
+  useEffect(() => {
+    let active = true;
+    void Linking.getInitialURL().then(url => { if (active && url) setIncomingLink(url); }).catch(() => {});
+    const subscription = Linking.addEventListener('url', event => { if (active) setIncomingLink(event.url); });
+    return () => { active = false; subscription.remove(); };
+  }, []);
+  useEffect(() => {
+    if (!incomingLink || offlineDatabase.status !== 'ready') return;
+    const pageUrl = resolveReadingAppLink(incomingLink, SITE_URL, APP_SCHEME);
+    setIncomingLink(null);
+    if (pageUrl) openPage(pageUrl);
+  }, [incomingLink, offlineDatabase.status, openPage]);
   const selectTab = (next: Tab) => {
     navigation.invalidate();
     void reader.current?.capture(); playback.flush();
-    if (next === 'reader' && !destination) void openPage(SITE_URL);
-    else setTab(next);
+    setTab(next);
     refresh();
   };
   const back = useCallback(() => {
@@ -127,6 +143,7 @@ function Companion({ store }: { store: ProgressStore }) {
   const onPage = useCallback((incoming: PageInfo) => {
     setPage(previous => ({ ...incoming, title: cleanTitle(incoming.title),
       uid: incoming.uid ?? (normalizePageUrl(previous.url) === normalizePageUrl(incoming.url) ? previous.uid : null) }));
+    setStorageError(previous => previous?.kind === 'reader' ? null : previous);
   }, []);
   const saveReading = useCallback((position: ReadingPosition) => {
     try {
@@ -141,7 +158,7 @@ function Companion({ store }: { store: ProgressStore }) {
       return false;
     }
   }, [store]);
-  const bookmarked = records.bookmarks.some(item => normalizePageUrl(item.pageUrl) === normalizePageUrl(page.url));
+  const bookmarked = Boolean(page.uid && records.bookmarks.some(item => normalizePageUrl(item.pageUrl) === normalizePageUrl(page.url)));
   const bookmark = () => {
     try {
       store.toggleBookmark(page); refresh();
@@ -149,21 +166,26 @@ function Companion({ store }: { store: ProgressStore }) {
     }
     catch (error) { setStorageError({ kind: 'bookmark', message: error instanceof Error ? error.message : 'Không lưu được dấu trang.' }); }
   };
-  const resumeAudio = async (saved: SavedListening) => {
-    // Settings can close while a picker, capture or share operation is pending.
-    // Keep its stop/import boundary intact until the whole operation completes.
+  const playCurrentAudio = async (savedTrack: NativeTrack) => {
     if (backupOperation.current) return;
     cancelPendingAudio();
     const request = ++audioRequest.current;
     const controller = new AbortController(); audioAbort.current = controller;
     setResolvingAudio(true);
     try {
-      const track = await currentAudioTrack(saved.track, SITE_URL, undefined, controller.signal);
+      let resolved: { track: NativeTrack; previous: NativeTrack[]; next: NativeTrack[] };
+      try {
+        resolved = await currentAudioPlaylist(savedTrack, SITE_URL, undefined, controller.signal);
+      } catch (queueError) {
+        if (controller.signal.aborted) throw queueError;
+        // Keep one saved track playable if the neighboring-track list is unavailable.
+        resolved = { track: await currentAudioTrack(savedTrack, SITE_URL, undefined, controller.signal), previous: [], next: [] };
+      }
       if (backupOperation.current || request !== audioRequest.current || controller.signal.aborted) return;
-      playback.playTrack(track);
+      playback.playTrack(resolved.track, undefined, resolved.next, resolved.previous);
       setPlayerVisible(true); refresh();
-      if (trackKey(track) !== trackKey(saved.track)) {
-        Alert.alert('Bản audio đã cập nhật', 'Ứng dụng mở bản mới từ website. Vị trí của bản trước vẫn được giữ trong bản sao lưu.');
+      if (trackKey(resolved.track) !== trackKey(savedTrack)) {
+        Alert.alert('Bản audio đã cập nhật', 'Ứng dụng mở bản mới từ website. Tiến độ của bản thu cũ vẫn nằm trong lịch sử nghe và bản sao lưu.');
       }
     } catch (error) {
       if (request === audioRequest.current) Alert.alert('Chưa mở được audio', error instanceof Error && error.name !== 'AbortError'
@@ -172,6 +194,7 @@ function Companion({ store }: { store: ProgressStore }) {
       if (request === audioRequest.current) { audioAbort.current = null; setResolvingAudio(false); }
     }
   };
+  const resumeAudio = (saved: SavedListening) => { void playCurrentAudio(saved.track); };
   // A late network response must not undo an explicit action on the current
   // player. Keep native controller/lifecycle saves independent of these controls.
   const playerControls = {
@@ -184,7 +207,10 @@ function Companion({ store }: { store: ProgressStore }) {
     stopAfterCurrent: () => { cancelPendingAudio(); playback.stopAfterCurrent(); },
     seek: (seconds: number) => { cancelPendingAudio(); playback.seek(seconds); },
     skip: (seconds: number) => { cancelPendingAudio(); playback.skip(seconds); },
+    nextTrack: () => { cancelPendingAudio(); return playback.nextTrack(); },
+    previousTrack: () => { cancelPendingAudio(); return playback.previousTrack(); },
     setRate: (rate: number) => { cancelPendingAudio(); playback.setRate(rate); },
+    setAutoNext: (enabled: boolean) => playback.setAutoNext(enabled),
     flush: () => { cancelPendingAudio(); return playback.flush(); },
   };
   const exportProgress = async () => {
@@ -227,7 +253,7 @@ function Companion({ store }: { store: ProgressStore }) {
       // callbacks cannot write old positions over the imported records.
       reader.current?.suspend();
       navigation.invalidate();
-      setDestination(null); setCanGoBack(false); setPlayerVisible(false); setTab('home');
+      setCanGoBack(false); setPlayerVisible(false); setTab('home');
       setPage({ url: SITE_URL, title: 'Thư viện', uid: null });
       const imported = store.importSnapshot(snapshot, SITE_URL);
       refresh(true);
@@ -242,9 +268,9 @@ function Companion({ store }: { store: ProgressStore }) {
     <View style={styles.header}>
       {tab === 'reader' ? <>
         <IconButton icon="arrow-back-outline" label="Quay lại" onPress={back} />
-        <Text numberOfLines={1} style={styles.headerTitle}>{page.title}</Text>
-        <IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label={bookmarked ? 'Bỏ dấu trang' : 'Đánh dấu bài'} selected={bookmarked} onPress={bookmark} />
-        <IconButton icon="open-outline" label="Mở trang này trong trình duyệt" onPress={() => void Linking.openURL(page.url)} />
+        <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>{page.title}</Text>
+        {page.uid && <IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label={bookmarked ? 'Bỏ dấu trang' : 'Đánh dấu bài'} selected={bookmarked} onPress={bookmark} />}
+        {page.uid && <IconButton icon="open-outline" label="Mở trang này trong trình duyệt" onPress={() => void Linking.openURL(page.url)} />}
       </> : <>
         <Image source={require('./assets/icon.png')} style={styles.brand} accessibilityIgnoresInvertColors />
         <Text style={styles.headerTitle}>Kinh Tạng Pāli</Text>
@@ -264,22 +290,31 @@ function Companion({ store }: { store: ProgressStore }) {
       <IconButton icon="close-outline" label="Hủy mở audio" onPress={cancelPendingAudio} />
     </View>}
     <View style={styles.body}>
-      {destination && <View style={[StyleSheet.absoluteFill, tab !== 'reader' && styles.hidden]} pointerEvents={tab === 'reader' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'reader'} importantForAccessibility={tab === 'reader' ? 'auto' : 'no-hide-descendants'}>
-        <ReaderView key={destination.key} ref={reader} siteUrl={SITE_URL} destination={destination} active={tab === 'reader' && !playerVisible && !settingsVisible && !backupBusy}
-          getReading={url => store.getReading(url)} onPage={onPage} onReading={saveReading} onNavigation={setCanGoBack}
-          onNavigationStart={() => navigation.invalidate()}
-          onError={message => setStorageError({ kind: 'reader', message })} onAudio={message => {
+      <View style={[StyleSheet.absoluteFill, tab !== 'reader' && styles.hidden]} pointerEvents={tab === 'reader' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'reader'} importantForAccessibility={tab === 'reader' ? 'auto' : 'no-hide-descendants'}>
+        <NativeReaderScreen ref={reader} active={tab === 'reader' && !playerVisible && !settingsVisible && !backupBusy}
+          database={offlineDatabase} siteUrl={SITE_URL} getReading={url => store.getReading(url)} onPage={onPage}
+          onReading={saveReading} onNavigation={setCanGoBack}
+          onError={message => setStorageError({ kind: 'reader', message })} onAudio={track => {
             if (backupOperation.current) return;
-            cancelPendingAudio();
-            playback.playTrack(message.track, message.startSeconds, message.queue);
-            setPlayerVisible(true); refresh();
+            void playCurrentAudio(track);
           }} />
-      </View>}
+      </View>
       {tab === 'home' && <ScrollView style={ui.page} contentContainerStyle={ui.content}>
         <View style={{ gap: 12 }}><Text style={ui.eyebrow}>THƯ VIỆN CỦA BẠN</Text><Text accessibilityRole="header" style={ui.title}>Đọc &amp; lắng nghe</Text>
           <Text style={ui.body}>{records.readings.length || listenings.length ? 'Tiếp tục từ chỗ bạn đã dừng.' : 'Chọn một bài kinh. Ứng dụng sẽ nhớ chỗ bạn dừng.'}</Text>
         </View>
-        <Button icon="book-outline" onPress={() => openPage(SITE_URL)}>Mở thư viện</Button>
+        {offlineDatabase.status === 'preparing' && <View style={ui.warning}>
+          <Text style={ui.warningText}>Đang chuẩn bị kinh văn ngoại tuyến · {Math.round(offlineDatabase.progress * 100)}%</Text>
+          <ProgressBar value={offlineDatabase.progress} />
+        </View>}
+        {offlineDatabase.status === 'error' && <View style={ui.warning}>
+          <Text style={ui.warningText}>{offlineDatabase.message}</Text>
+          <Button secondary onPress={offlineDatabase.retry}>Thử chuẩn bị lại</Button>
+        </View>}
+        {offlineDatabase.status === 'ready' && <Text style={ui.small}>
+          {offlineDatabase.database.manifest.documentCount.toLocaleString('vi-VN')} bài kinh sẵn có ngoại tuyến. Audio cần Internet.
+        </Text>}
+        <Button icon="book-outline" onPress={() => selectTab('reader')}>Mở thư viện</Button>
         {records.readings.length > 0 && <Section title="Đang đọc">{records.readings.slice(0, 4).map(item => <ReadingCard key={item.pageUrl} item={item} onPress={() => openPage(item.pageUrl)} />)}</Section>}
         {listenings.length > 0 && <Section title="Đang nghe">{listenings.slice(0, 3).map(item => <ListeningCard key={trackKey(item.track)} item={item} onPress={() => void resumeAudio(item)} />)}</Section>}
         {!records.readings.length && !listenings.length && <EmptyState icon="bookmark-outline" title="Chỗ dừng của bạn ở đây">Vị trí đọc, bản audio đang nghe và dấu trang được lưu trên thiết bị. Không cần tạo tài khoản.</EmptyState>}
@@ -306,12 +341,12 @@ function Companion({ store }: { store: ProgressStore }) {
       </ScrollView>}
     </View>
     <MiniPlayer playback={playerControls} onOpen={() => { cancelPendingAudio(); setPlayerVisible(true); }} />
-    <View style={styles.tabs} accessibilityRole="tablist">
+    {!page.uid && <View style={styles.tabs} accessibilityRole="tablist">
       {([{ id: 'home', label: 'Tiếp tục', icon: 'time-outline' }, { id: 'reader', label: 'Thư viện', icon: 'book-outline' }, { id: 'saved', label: 'Đã lưu', icon: 'bookmark-outline' }] as { id: Tab; label: string; icon: IconName }[]).map(item => <Pressable key={item.id}
         accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => selectTab(item.id)} style={styles.tab}>
         <Icon name={item.icon} color={tab === item.id ? colors.accent : colors.muted} /><Text style={[styles.tabLabel, tab === item.id && styles.selectedLabel]}>{item.label}</Text>
       </Pressable>)}
-    </View>
+    </View>}
     <PlayerSheet visible={playerVisible} onClose={() => { cancelPendingAudio(); setPlayerVisible(false); }} playback={playerControls} onRead={openPage} onInteraction={cancelPendingAudio} />
     <Modal visible={settingsVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSettingsVisible(false)}>
       <SafeAreaView style={ui.page}><View style={styles.header}><Text style={styles.headerTitle}>Cài đặt &amp; sao lưu</Text><IconButton icon="close-outline" label="Đóng cài đặt" onPress={() => setSettingsVisible(false)} /></View>
@@ -324,10 +359,18 @@ function Companion({ store }: { store: ProgressStore }) {
             <Text style={ui.small}>Nhập bản sao chỉ thêm hoặc cập nhật bản ghi cũ hơn. Tệp chứa lịch sử đọc và nghe của bạn; hãy chọn nơi lưu phù hợp.</Text>
             <Text style={ui.small}>Nếu trang đọc chưa phản hồi, bản sao dùng vị trí gần nhất đã lưu trên thiết bị. Nhập bản sao dừng audio và đóng bài đang mở để tải lại tiến độ.</Text>
           </Section>
-          <Section title="Nội dung &amp; riêng tư"><Text style={ui.body}>Kinh văn, bản dịch, chú giải và audio được cập nhật từ website. Vị trí đọc, vị trí nghe và dấu trang được lưu riêng trên thiết bị.</Text>
-            <Text style={ui.body}>Ứng dụng chưa đồng bộ giữa các thiết bị. Đọc bài và phát audio cần mạng; dữ liệu tiến độ vẫn xem được khi ngoại tuyến.</Text>
-            <Text style={ui.small}>Trang web được mở trong ứng dụng vẫn sử dụng thống kê truy cập của website.</Text>
-            <Button secondary icon="open-outline" onPress={() => { setSettingsVisible(false); openPage(new URL('credits/', SITE_URL).href); }}>Nguồn &amp; giấy phép</Button>
+          <Section title="Thư viện ngoại tuyến">
+            {offlineDatabase.status === 'ready'
+              ? <Text style={ui.body}>{offlineDatabase.database.manifest.documentCount.toLocaleString('vi-VN')} bài, {offlineDatabase.database.manifest.segmentCount.toLocaleString('vi-VN')} đoạn, tìm kiếm toàn văn. Không tải ảnh hoặc MP3.</Text>
+              : offlineDatabase.status === 'preparing'
+                ? <Text style={ui.body}>Đang lưu thư viện trên thiết bị: {Math.round(offlineDatabase.progress * 100)}%.</Text>
+                : <Text accessibilityRole="alert" style={ui.warningText}>{offlineDatabase.message}</Text>}
+            {offlineDatabase.status === 'error' && <Button secondary onPress={offlineDatabase.retry}>Thử chuẩn bị lại</Button>}
+          </Section>
+          <Section title="Nội dung &amp; riêng tư"><Text style={ui.body}>Pāli, English và bản Việt 2026 cùng mục lục và tìm kiếm được lưu trên thiết bị. Bản Việt hiện hành không được đóng gói vì nguồn đã ghim chưa xác nhận quyền phân phối.</Text>
+            <Text style={ui.body}>Audio phát trực tuyến và cần Internet. Tiến độ đọc, nghe, tùy chọn tự chuyển bài và dấu trang chỉ lưu trên máy.</Text>
+            <Text style={ui.small}>Ảnh minh họa không nằm trong gói ngoại tuyến. Nguồn và giấy phép mở trên website khi có mạng.</Text>
+            <Button secondary icon="open-outline" onPress={() => { setSettingsVisible(false); void Linking.openURL(new URL('credits/', SITE_URL).href); }}>Nguồn &amp; giấy phép</Button>
           </Section>
           <Text style={ui.small}>Kinh Tạng Pāli · {identity.version}</Text>
         </ScrollView>

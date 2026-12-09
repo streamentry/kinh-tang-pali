@@ -298,19 +298,31 @@ remote main. Ghi rõ local, CI và live deployment là ba lớp chứng cứ kh�
 
 ## 10. Ứng dụng Expo
 
-Ứng dụng trong `apps/mobile/` dùng lại website trong WebView: kinh văn, bốn bản,
-font tự lưu trữ, nguồn, chất lượng và tìm kiếm vẫn do Astro cung cấp. Những màn
-hình native bổ sung chỉ phục vụ đọc tiếp, nghe tiếp, dấu trang và sao lưu tiến độ.
-Không tạo một reader hoặc kho nội dung thứ hai.
+Ứng dụng trong `apps/mobile/` có reader native tối giản để kinh văn đọc được ngoại
+tuyến. Website Astro và `src/lib/canon/composeDocument()` vẫn là nguồn chuẩn duy nhất;
+`npm run mobile:database` sinh JSON theo đúng UID, segment ID, provenance, credit,
+trạng thái và gap mà web reader dùng. App lưu JSON này trong binary, rồi mở một
+tài liệu từng lúc. Đây là cách trình bày native của cùng dữ liệu, không phải một
+bản dịch hay một kho biên tập thứ hai.
+
+Gói chỉ mang JSON và metadata cần để đọc/tìm; không mang ảnh, MP3 hoặc bản Việt tham
+khảo có quyền phân phối `NOASSERTION`. English Sujato chỉ được đưa vào vì Bilara
+`LICENSE.md` ở commit đã pin ghi CC0, với blob được ghim riêng trong lock. Audio vẫn
+phát từ URL đã đăng và cần Internet. Không đưa nội dung English/Vietnamese khác vào
+gói nếu lock không có căn cứ quyền phù hợp.
 
 Màu native đọc trực tiếp `source/design-tokens.json`; icon ứng dụng sinh từ cùng
 `source/brand-mark.json`. Phần điều hướng native dùng font hệ thống để hỗ trợ cỡ
-chữ và accessibility của thiết bị; phần kinh văn giữ Noto Serif / Be Vietnam Pro
-của website. Giữ vùng chạm ít nhất 44 điểm, safe area, nhãn VoiceOver / TalkBack,
-nền sáng, tương phản và phân biệt kinh văn với diễn giải. Không thêm streak, điểm
-thưởng hoặc thông báo thúc ép đọc.
+chữ và accessibility của thiết bị; kinh văn dùng serif hệ thống. Giữ vùng chạm ít
+nhất 44 điểm, safe area, nhãn VoiceOver / TalkBack, nền sáng, tương phản, nhãn rõ
+cho từng lớp và phân biệt kinh văn với tóm tắt/diễn giải. Không thêm streak, điểm
+thưởng hoặc thông báo thúc ép đọc. Tìm kiếm ngoại tuyến tra mọi lớp văn bản được
+phép đưa vào gói; lớp chưa có quyền phân phối giữ nhãn rõ và không chứa chữ.
 
 Tiến độ là vị trí để tiếp tục, không gọi đó là thước đo hiểu kinh hay tu tập.
-Những trang mở trong ứng dụng vẫn giữ attribution, nhãn bản nháp và trạng thái
-audio chờ nghe duyệt. Kiểm tra native trên thiết bị riêng với kiểm tra browser;
-export bundle không thay cho phép thử khóa màn hình và gián đoạn âm thanh.
+Reader native phải giữ attribution, nhãn bản lấp English, trạng thái bản Việt và
+trạng thái audio chờ nghe duyệt. Kiểm tra native trên thiết bị riêng với kiểm tra
+browser; export bundle không thay cho phép thử khóa màn hình và gián đoạn âm thanh.
+Khi đang đọc, dùng app bar cho tiêu đề và nút quay lại, ẩn thanh tab đáy, không lặp
+tiêu đề ở đầu kinh văn. Giữ lớp đang đọc, credit, chỉnh cỡ chữ và nút nghe dễ tới;
+thu gọn ghi chú dài để đoạn kinh nằm gần đầu màn hình.

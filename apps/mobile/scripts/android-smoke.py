@@ -5,9 +5,9 @@ Run from apps/mobile after adb install:
     python3 scripts/android-smoke.py --output build/smoke
 
 No Metro server, account, test hooks, or successful website request is required.
-This checks the native shell and bookmark persistence, not audio or website
-content. It keeps existing data, adds a library bookmark if needed, and leaves
-the app on Home. Every command and UI wait has a timeout.
+This checks JSON extraction, offline reading/search, and bookmark persistence, not
+audio. It keeps existing data and leaves the app on Home. Every command and UI wait
+has a timeout.
 """
 
 from __future__ import annotations
@@ -43,10 +43,7 @@ def bounds(node: ET.Element) -> tuple[int, int, int, int] | None:
 
 
 def native_nodes(root: ET.Element, package: str):
-    # Ignore the live site's accessibility subtree even if it repeats a native
-    # tab label. Library assertions and taps must be independent of its contents.
-    if "WebView" in root.get("class", ""):
-        return
+    # Assertions and taps must stay inside this app's native accessibility tree.
     if root.tag == "node" and root.get("package") == package and root.get("visible-to-user") != "false":
         yield root
     for child in root:
@@ -91,6 +88,7 @@ class Smoke:
         self.deadline = time.monotonic() + args.timeout
         self.serial = args.serial or os.environ.get("ANDROID_SERIAL")
         self.connected = False
+        self.airplane_enabled = False
         self.logcat = None
         self.logfile = None
         self.report = {
@@ -98,7 +96,7 @@ class Smoke:
             "started_at": datetime.now(timezone.utc).isoformat(),
             "status": "running",
             "checks": [],
-            "scope": "Native home, settings, saved screen, library shell, and a bookmark surviving process restart; no website or audio assertions.",
+            "scope": "First-run JSON extraction and native read/search in airplane mode; bookmark and reading progress survive process restart; audio is not asserted.",
         }
 
     def command(self, *arguments: str, timeout: float = 15, cleanup: bool = False, binary: bool = False) -> bytes:
@@ -223,11 +221,20 @@ class Smoke:
         if re.search(rb"(?:Error:|Exception|Status: timeout)", launched):
             raise SmokeFailure(f"Android could not launch the app; inspect {name}.txt.")
 
+    def set_airplane_mode(self, enabled: bool, cleanup: bool = False):
+        action = "enable" if enabled else "disable"
+        self.airplane_enabled = enabled
+        self.command("shell", "cmd", "connectivity", "airplane-mode", action, cleanup=cleanup)
+        observed = self.command("shell", "settings", "get", "global", "airplane_mode_on", cleanup=cleanup).strip()
+        if observed != (b"1" if enabled else b"0"):
+            raise SmokeFailure(f"Android did not apply airplane mode {action}: {observed!r}")
+
     def exercise(self):
+        self.set_airplane_mode(True)
         self.launch("launch")
         home = self.wait_for("01-home", "Đọc & lắng nghe", "Cài đặt và sao lưu", "Mở thư viện", "Đã lưu")
         self.tap(home, "Cài đặt và sao lưu")
-        settings = self.wait_for("02-settings", "Cài đặt & sao lưu", "Xuất bản sao lưu", "Nhập bản sao lưu", "Đóng cài đặt")
+        settings = self.wait_for("02-settings", "Cài đặt & sao lưu", "Thư viện ngoại tuyến", "Xuất bản sao lưu", "Nhập bản sao lưu")
         self.tap(settings, "Đóng cài đặt")
         home = self.wait_for("03-home-after-settings", "Đọc & lắng nghe", "Đã lưu")
         self.tap(home, "Đã lưu")
@@ -235,27 +242,46 @@ class Smoke:
         self.tap(saved, "Tiếp tục")
         home = self.wait_for("05-home-after-saved", "Đọc & lắng nghe", "Mở thư viện")
         self.tap(home, "Mở thư viện")
-        library = self.wait_for("06-library-shell", "Quay lại", "Mở trang này trong trình duyệt", "Tiếp tục")
-        # The native bookmark action uses the trusted fallback page even when
-        # the website cannot load. Never toggle off an existing bookmark.
-        created = find_label(library, self.args.package, "Đánh dấu bài") is not None
+        library = self.wait_for("06-library-offline", "Năm bộ Nikāya", "Tìm trong toàn bộ kinh văn", "Kinh Pháp Môn Căn Bản")
+        self.tap(library, "Tìm trong toàn bộ kinh văn")
+        self.command("shell", "input", "text", "mn1")
+        library = self.wait_for("07-search-offline", "Kinh Pháp Môn Căn Bản")
+        self.tap(library, "Kinh Pháp Môn Căn Bản")
+        # Saved progress may scroll the reader header and its layer tabs above
+        # the viewport. Require a visible segment row so repeated runs exercise
+        # reading without assuming this is a fresh install.
+        reader = self.wait_for("08-reader-offline", "Kinh Pháp Môn Căn Bản", "Đoạn mn1:")
+        created = find_label(reader, self.args.package, "Đánh dấu bài") is not None
         if created:
-            self.tap(library, "Đánh dấu bài")
-        library = self.wait_for("07-library-bookmarked", "Bỏ dấu trang", "Đã lưu")
+            self.tap(reader, "Đánh dấu bài")
+        reader = self.wait_for("09-reader-bookmarked", "Bỏ dấu trang")
+        self.tap(reader, "Quay lại")
+        library = self.wait_for("10-library-after-reader", "Năm bộ Nikāya", "Đã lưu")
         self.tap(library, "Đã lưu")
-        saved = self.wait_for("08-saved-bookmark", "Dấu trang", "Bỏ dấu trang")
-        remove = find_label(saved, self.args.package, "Bỏ dấu trang")
-        label = remove.get("content-desc") or remove.get("text")
-        self.report["bookmark"] = {"created": created, "observed_label": label}
+        saved = self.wait_for("11-saved-bookmark", "Dấu trang", "Bỏ dấu trang")
+        bookmark = find_label(saved, self.args.package, "Bỏ dấu trang")
+        if bookmark is None:
+            raise SmokeFailure("The saved bookmark row was not visible.")
+        label = bookmark.get("content-desc") or bookmark.get("text")
+        self.report["bookmark"] = {"observed_label": label}
         # A force-stop is a real process restart without clearing SQLite.
         self.launch("relaunch")
-        home = self.wait_for("09-home-after-restart", "Đọc & lắng nghe", "Đã lưu")
+        home = self.wait_for("12-home-after-restart", "Đọc & lắng nghe", "Đã lưu")
         self.tap(home, "Đã lưu")
-        saved = self.wait_for("10-bookmark-after-restart", "Dấu trang", label)
-        # Use the native Home tab rather than web history: redirects or network
-        # failures must not decide this check.
-        self.tap(saved, "Tiếp tục")
-        self.wait_for("11-final-home", "Đọc & lắng nghe", "Cài đặt và sao lưu")
+        saved = self.wait_for("13-bookmark-after-restart", "Dấu trang", label)
+        self.tap(saved, "Gần đây")
+        recent = self.wait_for("14-reading-after-restart", "Bài đọc gần đây", "Đọc tiếp Kinh Pháp Môn Căn Bản")
+        self.tap(recent, "Đọc tiếp Kinh Pháp Môn Căn Bản")
+        # Resuming restores the saved segment scroll position, so the title and
+        # layer tabs can be above the viewport. Assert the visible segment row
+        # to verify the passage itself reopened without relying on off-screen UI.
+        self.wait_for("15-resumed-reader-offline", "Kinh Pháp Môn Căn Bản", "Đoạn mn1:")
+        # Switch back to Home without using browser history or a network redirect.
+        reader = self.dump()[0]
+        self.tap(reader, "Quay lại")
+        library = self.wait_for("16-library-before-home", "Năm bộ Nikāya", "Tiếp tục")
+        self.tap(library, "Tiếp tục")
+        self.wait_for("17-final-home", "Đọc & lắng nghe", "Cài đặt và sao lưu")
         self.assert_alive()
 
     def diagnostics(self, failed: bool):
@@ -301,6 +327,11 @@ def main() -> int:
         failure = str(error)
         (smoke.output / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")
     finally:
+        if smoke.airplane_enabled:
+            try:
+                smoke.set_airplane_mode(False, cleanup=True)
+            except Exception as error:
+                (smoke.output / "airplane-restore-error.txt").write_text(str(error), encoding="utf-8")
         smoke.diagnostics(failed=failure is not None)
         smoke.stop_logs()
     log_path = smoke.output / "logcat.txt"

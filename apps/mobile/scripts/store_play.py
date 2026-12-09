@@ -29,7 +29,10 @@ IDENTITY = json.loads((APP / "app-identity.json").read_text())
 LOCALES = {"vi": "vi", "en": "en-US"}  # app-identity key -> Play language
 BASE = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
-RELEASE_NOTES = {"vi": "Phiên bản đầu tiên.", "en-US": "First release."}
+RELEASE_NOTES = {
+    "vi": "Đọc và tìm kiếm kinh văn ngoại tuyến. Thêm bài trước/bài kế, lịch sử nghe, tiến độ và tự chuyển bài.",
+    "en-US": "Read and search scripture offline. Added previous/next tracks, saved listening progress and history, and auto-next.",
+}
 _token: dict = {}
 
 
@@ -103,7 +106,7 @@ def publish(media: Path, version_code: int, status: str) -> None:
         if bundle["versionCode"] != version_code:
             raise PlayError(f"uploaded versionCode {bundle['versionCode']} != {version_code}")
         print("bundle uploaded", bundle["versionCode"], bundle.get("sha256"), flush=True)
-    release = {"name": "1.0.0", "versionCodes": [str(version_code)], "status": status,
+    release = {"name": IDENTITY["version"], "versionCodes": [str(version_code)], "status": status,
                "releaseNotes": [{"language": lang, "text": text} for lang, text in RELEASE_NOTES.items()]}
     call("PUT", f"{base}/tracks/production", {"track": "production", "releases": [release]})
     call("POST", f"{base}:commit")
