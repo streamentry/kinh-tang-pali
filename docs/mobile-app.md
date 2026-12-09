@@ -298,7 +298,7 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
 
 | Ngôn ngữ | Tên dưới biểu tượng | Tên trên App Store / Google Play |
 | --- | --- | --- |
-| Tiếng Việt (mặc định) | Kinh Tạng Pāli | Kinh Tạng Pāli: Nghe Kinh Phật |
+| Tiếng Việt (mặc định) | Kinh Nikaya | Nghe Kinh Phật - Kinh Nikaya |
 | Tiếng Anh | Pali Canon | Pali Canon: Buddhist Suttas |
 
 - **Tên dưới biểu tượng** đi theo ngôn ngữ của máy: `app.config.ts` sinh `locales`,
@@ -308,7 +308,8 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
 - **Trang cửa hàng** (tên, phụ đề, từ khóa iOS, mô tả ngắn Google Play) được đẩy lên
   App Store Connect và Play Console từ đúng tệp này bằng `scripts/store_asc.py` và
   `scripts/store_play.py` (mục *Phát hành* bên dưới). Tên trên cửa hàng phải
-  bắt đầu bằng tên dưới biểu tượng; `tests/unit/mobile-app-identity.test.ts` kiểm
+  chứa tên dưới biểu tượng (Apple 2.3.8 chỉ yêu cầu "tương tự"; người biên tập chọn
+  "chứa" ngày 2026-12-09 để tên cửa hàng mở đầu bằng cụm từ được tìm nhiều); `tests/unit/mobile-app-identity.test.ts` kiểm
   điều đó cùng giới hạn ký tự (30 / 30 / 100 / 80) và chuẩn NFC.
 - Tên trên App Store chỉ đổi được khi nộp phiên bản mới, nên chốt trước lần nộp đầu.
 - Không đưa tên dịch giả bên thứ ba vào từ khóa: bản của họ chỉ là tầng tham khảo.

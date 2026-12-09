@@ -78,25 +78,27 @@ test('keywords are unique, trimmed and contain no separator', () => {
   }
 });
 
-test('the store title starts with the name shown on the device, as Apple expects', () => {
+// Apple 2.3.8 asks that the device name be similar to the store name. The editor chose (2026-12-09)
+// "contains" over "starts with", so the store title can lead with the searched phrase.
+test('the store title contains the name shown on the device, as Apple expects', () => {
   for (const locale of locales) {
-    assert.ok(identity.storeListings[locale].title.startsWith(identity.homeScreenNames[locale]), locale);
+    assert.ok(identity.storeListings[locale].title.includes(identity.homeScreenNames[locale]), locale);
   }
 });
 
 test('app config localizes the home-screen name on both platforms and keeps the preview label', () => {
   const { version: _version, ...production } = resolveConfig('production');
   assert.deepEqual(production, {
-    name: 'Kinh Tạng Pāli',
+    name: 'Kinh Nikaya',
     locales: {
-      vi: { ios: { CFBundleDisplayName: 'Kinh Tạng Pāli' }, android: { app_name: 'Kinh Tạng Pāli' } },
+      vi: { ios: { CFBundleDisplayName: 'Kinh Nikaya' }, android: { app_name: 'Kinh Nikaya' } },
       en: { ios: { CFBundleDisplayName: 'Pali Canon' }, android: { app_name: 'Pali Canon' } },
     },
   });
   const preview = resolveConfig('preview');
-  assert.equal(preview.name, 'Kinh Tạng Pāli Preview');
+  assert.equal(preview.name, 'Kinh Nikaya Preview');
   assert.equal(preview.locales.en.ios.CFBundleDisplayName, 'Pali Canon Preview');
-  assert.equal(preview.locales.vi.android.app_name, 'Kinh Tạng Pāli Preview');
+  assert.equal(preview.locales.vi.android.app_name, 'Kinh Nikaya Preview');
 });
 
 test('the store version comes from app-identity.json, and the app shows that same version', () => {

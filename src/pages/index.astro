@@ -4,7 +4,7 @@ import CollectionCard from '../components/CollectionCard.astro';
 import HomeImage from '../components/HomeImage.astro';
 import { COLLECTIONS, collectionProgress, loadCatalog, projectContentLicense } from '../lib/canon/load';
 import { faqSchema, homeFaq } from '../lib/home-faq';
-import { clampDescription } from '../lib/seo';
+import { clampDescription, SITE_NAME } from '../lib/seo';
 
 const faq = homeFaq({
   collections: COLLECTIONS.map((item) => ({ titleVi: item.titleVi, titlePali: item.titlePali, texts: loadCatalog(item.code).texts.length })),
@@ -14,7 +14,7 @@ import { creditGroups, creditLabel, supportTools } from '../lib/canon/tooling';
 import { withBase } from '../lib/url';
 ---
 <Base
-  title="Kinh Tạng Pāli Việt · Đọc & nghe kinh Phật Nikāya song ngữ Pāli–Việt"
+  title={SITE_NAME}
   description={clampDescription('Thư viện kinh Phật Nguyên thủy: Trường Bộ, Trung Bộ, Tương Ưng, Tăng Chi, Tiểu Bộ (Pháp Cú). Đọc song ngữ Pāli–Việt, nghe kinh, đối chiếu bản Thích Minh Châu.')}
   schema={[faqSchema(faq)]}
 >

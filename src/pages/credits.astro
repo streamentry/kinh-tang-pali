@@ -14,6 +14,7 @@
  * credits edition rather than retyped.
  */
 import Base from '../layouts/Base.astro';
+import { pageTitle } from '../lib/seo';
 import visuals from '../../source/visual-assets.json';
 import { allCovers, coverDerivativeNote, licenceLabel } from '../lib/canon/covers';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -127,7 +128,7 @@ for (const cover of allCovers()) {
 const coverGroups = [...coverGroupMap.values()];
 ---
 
-<Base title="Nguồn, giấy phép và ghi công · Kinh Tạng Pāli Việt" description="Tra cứu edition Pāli đã ghim, người dịch, nguồn phân phối và giấy phép của từng lớp tham khảo trong Kinh Tạng Pāli Việt.">
+<Base title={pageTitle('Nguồn, giấy phép và ghi công')} description="Tra cứu edition Pāli đã ghim, người dịch, nguồn phân phối và giấy phép của từng lớp tham khảo trong Kinh Tạng Pāli Việt.">
   <main id="main-content" tabindex="-1" class="page credits-page">
     <p class="eyebrow">PROVENANCE</p>
     <h1>Nguồn, giấy phép và ghi công</h1>
