@@ -7,7 +7,14 @@
  * project's own licence only for the project's own translation.
  */
 
-export const SITE_NAME = 'Kinh Tạng Pāli Việt';
+/** The site name engines show (WebSite schema, og:site_name, homepage title); set by the editor 2026-12-09. */
+export const SITE_NAME = 'Nghe Kinh Phật - Kinh Nikaya - Nghe Phật Pháp - Phật Giáo Nguyên Thuỷ';
+/** Suffix of every other page title: the app's store name, short enough not to bury the page's own name. */
+export const TITLE_SUFFIX = 'Nghe Kinh Phật - Kinh Nikaya';
+/** The visible brand in the header and footer, and the project's name in credits and licences. */
+export const BRAND = 'Kinh Tạng Pāli Việt';
+/** `Page · Suffix`, the one shape the app and the native bridge strip back to the page name. */
+export const pageTitle = (...parts: string[]): string => [...parts, TITLE_SUFFIX].join(' · ');
 export const SITE_EDITOR = 'Lê Việt Hồng (Cư Sĩ Chánh Niệm)';
 /** Google shows ~155–160 characters of a meta description; past that it truncates. */
 export const DESCRIPTION_MAX = 160;
@@ -51,7 +58,7 @@ export interface SuttaSeoInput {
 }
 
 export function suttaTitle(input: Pick<SuttaSeoInput, 'uid' | 'viTitle' | 'collectionVi'>): string {
-  return `${input.viTitle} (${uidLabel(input.uid)}) · ${input.collectionVi} · ${SITE_NAME}`;
+  return pageTitle(`${input.viTitle} (${uidLabel(input.uid)})`, input.collectionVi);
 }
 
 export function suttaDescription(input: SuttaSeoInput): string {
@@ -138,7 +145,7 @@ export function siteSchema(homeUrl: string, logoUrl: string) {
     '@id': `${homeUrl}#website`,
     url: homeUrl,
     name: SITE_NAME,
-    alternateName: ['Kinh Tạng Pali Việt', 'Kinh Nikaya tiếng Việt', 'Pali Canon in Vietnamese'],
+    alternateName: [TITLE_SUFFIX, BRAND, 'Kinh Tạng Pali Việt', 'Pali Canon in Vietnamese'],
     description: 'Thư viện Kinh tạng Pāli (năm bộ Nikāya) tiếng Việt: đọc và nghe kinh Phật, đối chiếu từng đoạn với nguyên bản Pāli.',
     inLanguage: 'vi',
     image: logoUrl,

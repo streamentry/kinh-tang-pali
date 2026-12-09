@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  breadcrumbSchema, clampDescription, DESCRIPTION_MAX, isoDuration, leadSentence, siteSchema,
+  breadcrumbSchema, clampDescription, DESCRIPTION_MAX, isoDuration, leadSentence, pageTitle, SITE_NAME, siteSchema, TITLE_SUFFIX,
   suttaDescription, suttaSchema, suttaTitle, uidLabel,
 } from '../../src/lib/seo';
 import { faqSchema, homeFaq } from '../../src/lib/home-faq';
@@ -29,7 +29,7 @@ test('descriptions never exceed the snippet length and cut at a word', () => {
 });
 
 test('sutta title and description carry the keywords a reader searches for', () => {
-  assert.equal(suttaTitle(base), 'Kinh Pháp Môn Căn Bản (MN 1) · Kinh Trung Bộ · Kinh Tạng Pāli Việt');
+  assert.equal(suttaTitle(base), 'Kinh Pháp Môn Căn Bản (MN 1) · Kinh Trung Bộ · Nghe Kinh Phật - Kinh Nikaya');
   const description = suttaDescription(base);
   assert.match(description, /Mūlapariyāyasutta/);
   assert.match(description, /Nghe kinh/);
@@ -84,4 +84,11 @@ test('homepage FAQ takes counts and licence from facts and mirrors them in JSON-
   const schema = faqSchema(faq);
   assert.equal(schema.mainEntity.length, faq.length);
   assert.equal(schema.mainEntity[0].acceptedAnswer.text, faq[0].answer);
+});
+
+test('page titles end in the one suffix the app and native bridge strip', () => {
+  assert.equal(pageTitle('Tìm kiếm'), `Tìm kiếm · ${TITLE_SUFFIX}`);
+  const strip = (title: string) => title.replace(/ · (?:Kinh Tạng Pāli Việt|Nghe Kinh Phật - Kinh Nikaya)$/, '');
+  assert.equal(strip(suttaTitle(base)), 'Kinh Pháp Môn Căn Bản (MN 1) · Kinh Trung Bộ');
+  assert.ok(SITE_NAME.startsWith(TITLE_SUFFIX), 'site name and app name lead with the same phrase');
 });

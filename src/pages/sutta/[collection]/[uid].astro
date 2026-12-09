@@ -15,7 +15,7 @@ import { loadAudio } from '../../../lib/canon/audio';
 import { youtubeAudioLinksForSutta } from '../../../lib/canon/youtube-audio';
 import { adjacentTexts } from '../../../lib/audio/navigation';
 import { COLLECTIONS, listCollection, loadCatalog, loadMeta, projectContentLicense } from '../../../lib/canon/load';
-import { breadcrumbSchema, SITE_NAME, suttaDescription, suttaSchema, suttaTitle } from '../../../lib/seo';
+import { breadcrumbSchema, TITLE_SUFFIX, suttaDescription, suttaSchema, suttaTitle } from '../../../lib/seo';
 import { composeDocument } from '../../../lib/canon/document';
 import { loadAssessmentHistory } from '../../../lib/canon/quality';
 import { loadExplanations } from '../../../lib/canon/explanations';
@@ -84,7 +84,7 @@ const seoInput = {
 };
 const seoSchema = [
   breadcrumbSchema([
-    { name: SITE_NAME, url: absolute('') },
+    { name: TITLE_SUFFIX, url: absolute('') },
     { name: collection.titleVi, url: collectionUrl },
     ...(hasNavigation(code) ? trail.map((node) => ({ name: groupTitle(node).primary, url: absolute(groupHref(code, node.id)) })) : []),
     { name: document.viTitle, url: pageUrl },

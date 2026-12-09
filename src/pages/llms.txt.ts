@@ -7,7 +7,7 @@
 import type { APIRoute } from 'astro';
 import { COLLECTIONS, loadCatalog, projectContentLicense } from '../lib/canon/load';
 import { withBase } from '../lib/url';
-import { SITE_EDITOR, SITE_NAME } from '../lib/seo';
+import { BRAND, SITE_EDITOR, SITE_NAME } from '../lib/seo';
 
 export const GET: APIRoute = ({ site }) => {
   const url = (path: string) => new URL(withBase(path), site).href;
@@ -15,7 +15,7 @@ export const GET: APIRoute = ({ site }) => {
     `- [${item.titleVi} (${item.titlePali})](${url(`sutta/${item.code}/`)}): ${loadCatalog(item.code).texts.length} mục đọc. ${item.description}`);
   const body = `# ${SITE_NAME}
 
-> Thư viện Kinh tạng Pāli (năm bộ Nikāya) tiếng Việt: đọc và nghe kinh Phật, đối chiếu từng đoạn (segment) với nguyên bản Pāli, bản tiếng Anh SuttaCentral và bản Việt hiện hành. Dự án và biên tập: ${SITE_EDITOR}.
+> ${BRAND}: thư viện Kinh tạng Pāli (năm bộ Nikāya) tiếng Việt: đọc và nghe kinh Phật, đối chiếu từng đoạn (segment) với nguyên bản Pāli, bản tiếng Anh SuttaCentral và bản Việt hiện hành. Dự án và biên tập: ${SITE_EDITOR}.
 
 - Nguồn chuẩn (authority) là Pāli Mahāsaṅgīti do SuttaCentral phân phối, ghim theo commit.
 - Bản Việt mới của dự án được dịch lại từ Pāli; mỗi bài ghi trạng thái biên tập (draft / review / published) và lịch sử chấm chất lượng.

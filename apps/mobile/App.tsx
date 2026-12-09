@@ -28,7 +28,7 @@ type Tab = 'home' | 'reader' | 'saved';
 type Records = { readings: SavedReading[]; listenings: SavedListening[]; bookmarks: Bookmark[] };
 type StorageIssue = { kind: 'history' | 'reading' | 'reader' | 'bookmark'; message: string; pageUrl?: string };
 const emptyRecords: Records = { readings: [], listenings: [], bookmarks: [] };
-const cleanTitle = (title: string) => title.replace(/\s*·\s*Kinh Tạng Pāli Việt\s*$/, '');
+const cleanTitle = (title: string) => title.replace(/\s*·\s*(?:Kinh Tạng Pāli Việt|Nghe Kinh Phật - Kinh Nikaya)\s*$/, '');
 
 export default function App() {
   const [attempt, setAttempt] = useState(0);

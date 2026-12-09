@@ -28,7 +28,7 @@ function pageInfo(): PageInfo {
   const reader = document.querySelector<HTMLElement>('[data-native-reader]');
   return {
     url: normalizePageUrl(location.href),
-    title: reader?.dataset.nativeTitle || document.title.replace(/ · Kinh Tạng Pāli Việt$/, ''),
+    title: reader?.dataset.nativeTitle || document.title.replace(/ · (?:Kinh Tạng Pāli Việt|Nghe Kinh Phật - Kinh Nikaya)$/, ''),
     uid: reader?.dataset.nativeUid || null,
   };
 }
