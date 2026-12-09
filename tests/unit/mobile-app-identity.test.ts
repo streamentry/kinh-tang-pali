@@ -108,3 +108,13 @@ test('the store version comes from app-identity.json, and the app shows that sam
   assert.ok(app.includes('{identity.version}'), 'settings must render identity.version');
   assert.ok(!/Kinh Tạng Pāli · \d/.test(app), 'settings must not hard-code a version');
 });
+
+test('App Store release metadata creates the version before app info and maps what is new by locale', () => {
+  const asc = readFileSync(new URL('../../apps/mobile/scripts/store_asc.py', import.meta.url), 'utf8');
+  const createVersion = asc.indexOf('(\"version\", set_version)');
+  const updateAppInfo = asc.indexOf('(\"info\", set_app_info)');
+  assert.ok(createVersion >= 0 && updateAppInfo > createVersion,
+    'create an editable app version before editing app-wide metadata');
+  assert.match(asc, /\"whatsNew\": WHATS_NEW\[locale\]/,
+    'App Store whatsNew must use the App Store locale key');
+});
