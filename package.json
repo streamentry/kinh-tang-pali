@@ -7,8 +7,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "npm run source:sync:manifest && npm run legacy:sync && astro dev",
-    "build": "npm run source:sync:manifest && npm run legacy:sync && npm run validate && astro build && pagefind --site dist",
+    "dev": "npm run source:sync:manifest && npm run legacy:sync && npm run covers:prepare && astro dev",
+    "build": "npm run source:sync:manifest && npm run legacy:sync && npm run validate && npm run covers:prepare && astro build && npm run covers:build:check && pagefind --site dist",
     "preview": "astro preview",
     "mobile:start": "npm --prefix apps/mobile start",
     "mobile:check": "npm --prefix apps/mobile run typecheck",
@@ -69,6 +69,8 @@
     "design:generate": "node scripts/design-tokens.mjs && node scripts/brand-assets.mjs",
     "design:check": "node scripts/design-tokens.mjs --check && node scripts/brand-assets.mjs --check && node scripts/sutta-covers.mjs --check",
     "covers:fetch": "node scripts/sutta-covers.mjs",
+    "covers:prepare": "node scripts/generate-cover-previews.mjs",
+    "covers:build:check": "node scripts/check-cover-preview-build.mjs",
     "quality:waive": "tsx scripts/apply-editorial-waiver.ts"
   },
   "dependencies": {

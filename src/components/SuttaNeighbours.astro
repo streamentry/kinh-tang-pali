@@ -3,8 +3,8 @@
  * Previous / next sutta at the end of a reading page, with the neighbour's cover as a
  * small thumbnail where it has one. Plain links: reading on is a navigation, not an app.
  */
-import { Image } from 'astro:assets';
-import { coverFor } from '../lib/canon/covers';
+import { coverFor, coverPreviewCandidates, COVER_THUMBNAIL_FORMAT, COVER_THUMBNAIL_QUALITY, COVER_THUMBNAIL_WIDTHS } from '../lib/canon/covers';
+import { withBase } from '../lib/url';
 
 interface Neighbour { uid: string; title: string; href: string; }
 interface Props { previous?: Neighbour; next?: Neighbour; collectionTitle: string; collectionHref: string; }
@@ -12,14 +12,23 @@ const { previous, next, collectionTitle, collectionHref } = Astro.props;
 const entries = [
   previous && { ...previous, direction: 'previous', label: 'Bài trước', cover: coverFor(previous.uid) },
   next && { ...next, direction: 'next', label: 'Bài tiếp', cover: coverFor(next.uid) },
-].filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+].filter((entry): entry is NonNullable<typeof entry> => Boolean(entry)).map((entry) => {
+  const coverCandidates = entry.cover ? coverPreviewCandidates(entry.cover, COVER_THUMBNAIL_WIDTHS, COVER_THUMBNAIL_QUALITY, COVER_THUMBNAIL_FORMAT) : [];
+  const thumb = coverCandidates.at(-1);
+  return {
+    ...entry,
+    thumb,
+    thumbSrcset: coverCandidates.map((candidate) => `${withBase(candidate.path)} ${candidate.width}w`).join(', '),
+    thumbHeight: entry.cover && thumb ? Math.round(entry.cover.assetHeight * thumb.width / entry.cover.assetWidth) : 0,
+  };
+});
 ---
 <nav class="sutta-neighbours" aria-label="Bài kinh liền kề" data-pagefind-ignore>
   {entries.map((entry) => (
     <a class:list={['neighbour', `is-${entry.direction}`]} href={entry.href} rel={entry.direction === 'next' ? 'next' : 'prev'}>
-      {entry.cover && (
-        <Image src={entry.cover.image} alt="" width={240} widths={[144, 240]} sizes="7.5rem"
-          format="webp" quality={70} loading="lazy" class="neighbour-thumb"
+      {entry.cover && entry.thumb && (
+        <img src={withBase(entry.thumb.path)} srcset={entry.thumbSrcset} alt="" width={entry.thumb.width} height={entry.thumbHeight} sizes="7.5rem"
+          loading="lazy" decoding="async" class="neighbour-thumb"
           style={entry.cover.focus ? `object-position: ${entry.cover.focus}` : undefined} />
       )}
       <span class="neighbour-copy">

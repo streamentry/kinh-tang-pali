@@ -69,7 +69,9 @@ kinh văn, nguồn, giấy phép và lịch sử chất lượng có mặt trong
 | `src/assets/home/` | Bản hình gốc đã kiểm tra, tối ưu WebP responsive qua `HomeImage.astro` |
 | `source/sutta-covers.json` | Ảnh bìa bài kinh: tệp Commons, tác giả, giấy phép, SHA-1 bản gốc, SHA-256 bản lưu, chú thích, alt, điểm lấy nét |
 | `scripts/sutta-covers.mjs` | Tải ảnh bìa, đối chiếu lại giấy phép và SHA-1 với Commons, sinh WebP 1600px; `--check` chạy trong `design:check` |
-| `src/assets/covers/` | Bản WebP đã kiểm của từng ảnh bìa; Astro sinh biến thể 800 và 1120px khi cần; ảnh gốc đã kiểm (tối đa 1600px) là biến thể lớn nhất, ảnh thu nhỏ dùng chung 144 và 240px |
+| `scripts/generate-cover-previews.mjs` | Tạo preview JPEG/WebP responsive từ ảnh bìa đã kiểm; sinh trong thư mục public bị ignore và chặn vượt ngân sách |
+| `scripts/check-cover-preview-build.mjs` | Xác minh mọi preview được đóng gói, đúng SHA, không kèm ảnh nguồn, và nằm trong ngân sách |
+| `src/assets/covers/` | Bản WebP đã kiểm của từng ảnh bìa (tối đa 1600px); chỉ dùng làm nguồn build, không bundle bản gốc vào Pages |
 | `src/components/SuttaMasthead.astro` | Ảnh bìa, tiêu đề, tên Pāli, dòng thông tin của trang đọc |
 | `src/components/SuttaNeighbours.astro` | Bài trước / bài tiếp ở cuối trang đọc, kèm ảnh bìa thu nhỏ |
 | `public/fonts/` | WOFF2 cùng giấy phép SIL OFL và provenance phiên bản |
@@ -190,7 +192,11 @@ không khí tĩnh lặng, trang nghiêm — có định có tuệ — chứ khô
   Commons. Không chỉnh màu, không filter, không ghép, không phủ chữ lên ảnh. Ảnh được cắt khung
   rộng bằng `object-fit` với điểm lấy nét `focus`; bản gốc đủ khung vẫn mở được từ chú thích.
 - Tác giả và giấy phép in ngay dưới ảnh, và trang Nguồn liệt kê đủ từ registry.
-- Bố cục: ảnh 21:9 trên desktop, 16:9 dưới 1100px, 3:2 tràn lề trên điện thoại. Trên màn rộng,
+- Bố cục: ảnh 21:9 trên desktop, 16:9 dưới 1100px, 3:2 tràn lề trên điện thoại. Trang đọc và
+  `og:image` dùng chung preview JPEG 480/960px; mục lục dùng WebP 144/240px.
+  Chiều rộng và quality nằm trong `source/sutta-covers.json`. Preview được tạo từ ảnh nguồn đã kiểm
+  ở build time; Pages chỉ chứa preview, không chứa toàn bộ ảnh nguồn 1600px.
+  Trên màn rộng,
   thẻ tiêu đề nền giấy chồng lên mép dưới ảnh — lớp chồng thay cho shadow hay gradient; chữ
   luôn nằm trên nền giấy nên contrast không phụ thuộc ảnh. Ảnh bìa tải ưu tiên (LCP),
   ảnh thu nhỏ ở mục lục và bài liền kề lazy-load. Ảnh bìa cũng là `og:image` của trang.
