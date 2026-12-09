@@ -28,6 +28,11 @@ for (const file of htmlFiles('dist')) {
   if (!isNoindex) expected.add(url);
   if (/href="\/(?:sutta|search)\//.test(html)) throw new Error(`Link omits base: ${file}`);
 }
+// llms.txt is the answer-engine map: it must exist and link every collection index.
+const llms = readFileSync('dist/llms.txt', 'utf8');
+for (const code of ['dn', 'mn', 'sn', 'an', 'kn']) {
+  if (!llms.includes(`${origin}sutta/${code}/`)) throw new Error(`llms.txt misses collection ${code}`);
+}
 if (locations.length !== new Set(locations).size) throw new Error('Duplicate sitemap URLs');
 if (locations.length !== expected.size || locations.some(url => !expected.has(url))) throw new Error('Sitemap and indexable HTML differ');
 console.log(`SEO output verified: ${expected.size} indexable pages, canonical/metadata/JSON-LD/base links and sitemap match.`);

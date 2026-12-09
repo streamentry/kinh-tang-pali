@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import { listCollection, collectionProgress } from '../lib/canon/load';
 import type { CollectionCode } from '../lib/canon/types';
 import { withBase } from '../lib/url';
+import { breadcrumbSchema, clampDescription, SITE_NAME } from '../lib/seo';
 import { coverCollections } from '../lib/canon/covers';
 import CollectionAudio from '../components/CollectionAudio.astro';
 import { hasAudioRegistration, loadAudio } from '../lib/canon/audio';
@@ -49,8 +50,14 @@ const offset = (page - 1) * pageSize;
 const visibleItems = items.slice(offset, offset + pageSize);
 const progress = collectionProgress(code);
 const withCovers = coverCollections.includes(code);
+const absolute = (path: string) => new URL(withBase(path), Astro.site).href;
+const seoDescription = clampDescription(`${collection.titleVi} (${collection.titlePali}): mục lục ${items.length.toLocaleString('vi-VN')} bài kinh Phật thuộc Kinh tạng Pāli. Đọc song ngữ Pāli–Việt đối chiếu từng đoạn${tracks.length === 0 ? '' : tracks.length < items.length ? `, nghe kinh (${tracks.length.toLocaleString('vi-VN')} bài có audio)` : ', nghe kinh'}, kèm trạng thái biên tập.`);
+const seoSchema = [
+  breadcrumbSchema([{ name: SITE_NAME, url: absolute('') }, { name: collection.titleVi, url: absolute(`sutta/${code}/`) }]),
+  { '@type': 'CollectionPage', '@id': `${absolute(`sutta/${code}/`)}#bo-kinh`, name: `${collection.titleVi} (${collection.titlePali})`, inLanguage: 'vi', numberOfItems: items.length },
+];
 ---
-<Base description={`${collection.titleVi} (${collection.titlePali}): mục lục bài kinh, bản Pāli và các bản dịch đối chiếu, kèm trạng thái biên tập của dự án.`} title={`${collection.titleVi}${page > 1 ? ` · Trang ${page}` : ""} · Kinh Tạng Pāli Việt`}>
+<Base description={seoDescription} schema={seoSchema} title={`${collection.titleVi} (${collection.titlePali})${page > 1 ? ` · Trang ${page}` : ""} · Đọc & nghe kinh · ${SITE_NAME}`}>
   <main id="main-content" tabindex="-1" class="page collection-page">
     <a class="back-link" href={withBase()}>← Năm bộ kinh</a>
     <header class="collection-header">
