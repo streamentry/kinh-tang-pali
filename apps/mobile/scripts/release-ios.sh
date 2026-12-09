@@ -20,7 +20,24 @@ team="${IOS_TEAM_ID:-7MBXZKYSY4}"
 profile="${IOS_PROFILE_NAME:-Kinh Tang Pali App Store}"
 bundle="io.github.streamentry.kinhtangpali"
 
+npm --prefix ../.. run source:sync:manifest
+npm --prefix ../.. run mobile:database
 ./node_modules/.bin/expo prebuild --platform ios --clean
+
+# Xcode does not inherit the interactive shell's PATH. Expo's generated
+# .xcode.env may point at an older system Node, so pin the Node used by this
+# release build through the supported local override and remove it afterward.
+node_bin="${APP_NODE_BINARY:-$(command -v node)}"
+[[ -x "$node_bin" ]] || { echo "Node executable not found: $node_bin" >&2; exit 1; }
+"$node_bin" -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 24 || (major === 24 && minor < 3)) process.exit(1)'
+node_env_file="ios/.xcode.env.local"
+printf 'export NODE_BINARY=%q\n' "$node_bin" > "$node_env_file"
+work=""
+cleanup() {
+  rm -f "$node_env_file"
+  [[ -z "$work" ]] || rm -rf "$work"
+}
+trap cleanup EXIT
 
 workspace="$(echo ios/*.xcworkspace)"
 scheme="$(basename "$workspace" .xcworkspace)"
@@ -65,7 +82,7 @@ final="$out/kinh-tang-pali-ios-$APP_BUILD_NUMBER.ipa"
 cp "$ipa" "$final"
 
 # Refuse to hand over an .ipa that is not distribution-signed for this bundle and build.
-work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+work="$(mktemp -d)"
 unzip -q "$final" -d "$work"
 app="$(ls -d "$work"/Payload/*.app)"
 authority="$(codesign -dvv "$app" 2>&1 | awk -F= '/^Authority=/ && !n++ {print $2}')"

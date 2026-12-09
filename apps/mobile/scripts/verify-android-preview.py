@@ -2,6 +2,7 @@
 """Verify the actual APK before exposing a standalone Android preview artifact."""
 
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -69,6 +70,34 @@ def main() -> None:
         bundle = archive.getinfo("assets/index.android.bundle")
         if bundle.file_size < 100_000:
             raise RuntimeError("Embedded JavaScript bundle is missing or unexpectedly small")
+        offline_manifest = None
+        offline_catalog = None
+        for entry in archive.infolist():
+            if not entry.filename.startswith("res/") or not entry.filename.endswith(".zip"):
+                continue
+            try:
+                with zipfile.ZipFile(io.BytesIO(archive.read(entry))) as database:
+                    if "manifest.json" not in database.namelist() or "catalog.json" not in database.namelist():
+                        continue
+                    candidate_manifest = json.loads(database.read("manifest.json"))
+                    candidate_catalog = json.loads(database.read("catalog.json"))
+                    if candidate_manifest.get("format") == "kinh-tang-pali-mobile-text-database":
+                        offline_manifest, offline_catalog = candidate_manifest, candidate_catalog
+                        media = [name for name in database.namelist()
+                                 if Path(name).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp3"}]
+                        if media:
+                            raise RuntimeError(f"Offline text database contains media files: {media[:5]}")
+                        break
+            except zipfile.BadZipFile:
+                continue
+        if not offline_manifest or not offline_catalog:
+            raise RuntimeError("The full offline JSON text database is missing from the APK.")
+        identity = json.loads((ROOT / "app-identity.json").read_text())
+        if offline_manifest.get("appVersion") != identity["version"]:
+            raise RuntimeError("The bundled offline text database does not match the app version.")
+        catalog_count = sum(len(collection.get("documents", [])) for collection in offline_catalog.get("collections", []))
+        if offline_manifest.get("collectionCount") != 5 or catalog_count != offline_manifest.get("documentCount"):
+            raise RuntimeError("The offline JSON database does not cover all five Nikāyas.")
         abis = {name.split("/")[1] for name in archive.namelist() if name.startswith("lib/") and name.endswith(".so")}
         if abis != {"arm64-v8a", "x86_64"}:
             raise RuntimeError(f"Unexpected preview ABIs: {sorted(abis)}")
@@ -86,6 +115,8 @@ def main() -> None:
         "signingCertificateSha256": fingerprint,
         "architectures": sorted(abis),
         "embeddedJavaScriptBytes": bundle.file_size,
+        "offlineTextDocuments": offline_manifest["documentCount"],
+        "offlineTextSegments": offline_manifest["segmentCount"],
         "sha256": checksum,
     }
     (output / "build.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -99,7 +130,8 @@ def main() -> None:
         "not a production or Play Store release. Install only from this repository.\n"
         "The .preview package keeps its data separate from a future production app.\n"
         "Export a JSON backup in the app before uninstalling or moving to another\n"
-        "package/signing key. Website content and streamed audio require a network.\n"
+        "package/signing key. Pali, licensed English and project Vietnamese texts are bundled for offline reading.\n"
+        "Audio is streamed and requires a network.\n"
         "Emulator checks cover launch and native navigation; physical-device audio,\n"
         "Bluetooth, interruptions and accessibility still need device validation.\n",
         encoding="utf-8",
