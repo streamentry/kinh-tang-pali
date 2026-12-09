@@ -273,10 +273,40 @@ def set_thumbnail(session, video_id, thumbnail_path, expected_sha256, state, sav
     save()
 
 
-def update_video_privacy(session, video_id, privacy):
-    return api_json(session, "PUT", "videos", f"Set video {privacy}",
-                    params={"part": "status"},
-                    payload={"id": video_id, "status": {"privacyStatus": privacy}})
+def update_video_privacy(session, video_id, privacy, rights):
+    current = api_json(session, "GET", "videos", "Read video status before update",
+                       params={"part": "status", "id": video_id})
+    items = current.get("items", [])
+    if len(items) != 1:
+        raise SystemExit("Video status readback was missing before privacy update.")
+    current_status = items[0].get("status", {})
+    required_fields = ("embeddable", "publicStatsViewable")
+    if any(field not in current_status for field in required_fields):
+        raise SystemExit("Video status omitted fields required to preserve its current settings.")
+    status = {
+        "privacyStatus": privacy,
+        "license": rights["youtube_license"],
+        "embeddable": current_status["embeddable"],
+        "publicStatsViewable": current_status["publicStatsViewable"],
+        "selfDeclaredMadeForKids": current_status.get(
+            "selfDeclaredMadeForKids", rights["made_for_kids"]),
+        "containsSyntheticMedia": current_status.get(
+            "containsSyntheticMedia", rights["synthetic_disclosure"]),
+    }
+    if "publishAt" in current_status:
+        status["publishAt"] = current_status["publishAt"]
+    updated = api_json(session, "PUT", "videos", f"Set video {privacy}",
+                       params={"part": "status"},
+                       payload={"id": video_id, "status": status})
+    updated_status = updated.get("status", {})
+    if (updated_status.get("privacyStatus") != privacy
+            or updated_status.get("license") != rights["youtube_license"]
+            or updated_status.get("embeddable") != status["embeddable"]
+            or updated_status.get("publicStatsViewable") != status["publicStatsViewable"]
+            or any(field in updated_status and updated_status[field] != value
+                   for field, value in status.items())):
+        raise SystemExit("YouTube status update did not preserve and apply the requested settings.")
+    return updated
 
 
 def update_video_metadata(session, video_id, snippet):
@@ -433,6 +463,7 @@ def main():
                    "defaultLanguage": track["language"], "defaultAudioLanguage": track["language"]}
         metadata = {"snippet": snippet,
                     "status": {"privacyStatus": "private", "license": rights["youtube_license"],
+                               "embeddable": True, "publicStatsViewable": True,
                                "selfDeclaredMadeForKids": rights["made_for_kids"],
                                "containsSyntheticMedia": rights["synthetic_disclosure"]}}
 
@@ -476,8 +507,9 @@ def main():
         ensure_playlist_item(session, track, playlist, state, save, save_catalog)
 
         if args.publish:
-            if state["visibility"] != "public":
-                update_video_privacy(session, state["video_id"], "public")
+            if (state["visibility"] != "public"
+                    or item.get("status", {}).get("license") != rights["youtube_license"]):
+                update_video_privacy(session, state["video_id"], "public", rights)
             if playlist.get("privacy_status") != "public":
                 updated_playlist = update_playlist_privacy(session, playlist["id"], track, "public")
                 playlist["privacy_status"] = updated_playlist.get("status", {}).get("privacyStatus")
@@ -506,6 +538,7 @@ def main():
                 raise SystemExit("Final playlist readback did not confirm the target channel.")
             state["processing"] = item.get("processingDetails", {}).get("processingStatus")
             state["visibility"] = item["status"].get("privacyStatus")
+            state["youtube_license"] = item["status"].get("license")
             state["made_for_kids"] = item["status"].get("selfDeclaredMadeForKids")
             state["title_verified"] = item["snippet"].get("title") == title
             state["description_verified"] = item["snippet"].get("description") == description
@@ -515,11 +548,13 @@ def main():
             state["playlist_title_verified"] = rows[0]["snippet"].get("title") == playlist["title"]
             save()
             if (state["visibility"] == expected_visibility
+                    and state["youtube_license"] == rights["youtube_license"]
                     and state["playlist_visibility"] == expected_playlist_visibility):
                 break
 
         if (state["processing"] != "succeeded" or state["visibility"] != expected_visibility
                 or state["playlist_visibility"] != expected_playlist_visibility
+                or state["youtube_license"] != rights["youtube_license"]
                 or state["made_for_kids"] is not rights["made_for_kids"]
                 or not state["title_verified"] or not state["description_verified"]
                 or not state["thumbnail_verified"] or not state["playlist_verified"]
@@ -536,6 +571,7 @@ def main():
             raise SystemExit("YouTube checks passed, but the exact local render files were not removed.")
     print(json.dumps({"video_id": state["video_id"], "url": f"https://www.youtube.com/watch?v={state['video_id']}",
                       "processing": state["processing"], "visibility": state["visibility"],
+                      "youtube_license": state["youtube_license"],
                       "playlist_id": state.get("playlist_id"), "playlist_verified": state.get("playlist_verified"),
                       "thumbnail_verified": state.get("thumbnail_verified"),
                       "local_render_removed": state.get("local_render_removed", False)}))
