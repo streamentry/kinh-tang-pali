@@ -181,7 +181,7 @@ def set_version(app: str) -> None:
                              "keywords": ",".join(listing["keywords"]),
                              "supportUrl": IDENTITY["urls"]["support"],
                              "marketingUrl": IDENTITY["urls"]["marketing"],
-                             "whatsNew": WHATS_NEW[key]})
+                             "whatsNew": WHATS_NEW[locale]})
     src_ver = get(f"/v1/apps/{REVIEW_CONTACT_SOURCE}/appStoreVersions?limit=1")["data"][0]["id"]
     src = get(f"/v1/appStoreVersions/{src_ver}/appStoreReviewDetail")["data"]["attributes"]
     contact = {k: src[k] for k in ("contactFirstName", "contactLastName", "contactPhone", "contactEmail")}
@@ -285,7 +285,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit(__doc__)
     app = app_id()
     if argv[0] == "listing":
-        for name, step in [("info", set_app_info), ("version", set_version),
+        for name, step in [("version", set_version), ("info", set_app_info),
                            ("price", set_free_price), ("availability", set_availability)]:
             step(app)
             print(f"{name}=ok", flush=True)
