@@ -1,5 +1,6 @@
 import { isTrustedPageUrl, parseAudioManifest, type NativeTrack } from '../../../src/lib/native/protocol';
 import { parsePlaylist } from '../../../src/lib/audio/playlist';
+import type { OfflineAudioTrack } from './offline-database-core';
 
 type CollectionCode = 'dn' | 'mn' | 'sn' | 'an' | 'kn';
 interface AudioRoute { collection: CollectionCode; uid: string }
@@ -7,6 +8,42 @@ export interface CurrentAudioPlaylist {
   track: NativeTrack;
   previous: NativeTrack[];
   next: NativeTrack[];
+}
+
+/** Use the app's bundled playlist metadata when the live neighboring-track list
+ * cannot be refreshed. The current recording still has to pass the live
+ * per-sutta metadata check before this fallback may be used. */
+export function cachedAudioPlaylist(
+  saved: NativeTrack, current: NativeTrack, playlist: OfflineAudioTrack[], siteUrl: string,
+): CurrentAudioPlaylist {
+  const route = routeFor(saved, siteUrl);
+  const activeIndex = playlist.findIndex(item => item.uid === route.uid);
+  if (current.uid !== route.uid || current.version.id !== saved.version.id || activeIndex < 0) {
+    throw new Error('Danh sách audio ngoại tuyến không khớp bản nghe hiện hành.');
+  }
+  const toNative = (item: OfflineAudioTrack): NativeTrack | null => {
+    const version = item.versions.find(candidate => candidate.id === current.version.id);
+    if (!version) return null;
+    return {
+      uid: item.uid,
+      title: item.title,
+      pageUrl: new URL(`sutta/${route.collection}/${item.uid}/`, siteUrl).href,
+      version,
+    };
+  };
+  const previous: NativeTrack[] = [];
+  for (let cursor = activeIndex - 1; cursor >= 0; cursor--) {
+    const item = toNative(playlist[cursor]);
+    if (!item) break;
+    previous.unshift(item);
+  }
+  const next: NativeTrack[] = [];
+  for (let cursor = activeIndex + 1; cursor < playlist.length; cursor++) {
+    const item = toNative(playlist[cursor]);
+    if (!item) break;
+    next.push(item);
+  }
+  return { track: current, previous, next };
 }
 
 function routeFor(saved: NativeTrack, siteUrl: string): AudioRoute {

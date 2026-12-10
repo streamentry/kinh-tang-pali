@@ -7,6 +7,7 @@
     "node": ">=24.3.0"
   },
   "scripts": {
+    "eas-build-post-install": "python3 scripts/materialize-mobile-text-database.py --archive assets/offline/text-database.zip --output src/offline-data --registry src/offline-database.generated.ts",
     "start": "expo start --dev-client",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -34,8 +35,7 @@
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-webview": "14.0.1",
-    "react-native-zip-archive": "9.5.3"
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

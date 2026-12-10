@@ -14,7 +14,7 @@ và gap.
 | Mục lục và tìm kiếm | JSON catalog và chỉ mục từ khóa, sinh từ cùng store |
 | Audio và các bản diễn giải | `playlistTracks()`; URL MP3, phần audio và nhãn nghe duyệt, không có tệp MP3 trong gói |
 | Nghe tiếp từ lịch sử | Đọc metadata hiện hành từ `/app/audio/<collection>/<uid>.json`, sinh bằng cùng `loadAudio` của website |
-| Màu và dấu Pāli Folio | Registry `source/design-tokens.json` và `source/brand-mark.json` |
+| Màu và dấu silhouette Buddha | Registry `source/design-tokens.json` và `source/brand-mark.json` |
 | Mô hình văn bản web / app | `src/lib/canon/`; cùng UID, segment ID, layer, provenance và trạng thái biên tập |
 | Vị trí đọc, dấu trang, lịch sử nghe | SQLite trong ứng dụng trên thiết bị |
 | Phát khi khóa màn hình | `expo-audio`, độc lập với vòng đời reader native |
@@ -35,10 +35,10 @@ npm --prefix ../.. run mobile:database
 npx expo start --dev-client
 ```
 
-Reader đọc JSON trên máy nên không cần website, Metro hay mạng. Lần đầu, app giải nén
-gói JSON vào vùng riêng của ứng dụng và mở mục lục. Audio và các liên kết nguồn mở
-trên website vẫn cần Internet. Build `mobile:database` trước khi export/build vì gói
-ngoại tuyến là asset được sinh, không commit trong git.
+Reader mở JSON được biên dịch cùng ứng dụng; cài mới không tải, chép hay giải nén
+database. Mục lục mở ngay cả khi bật chế độ máy bay. Audio và các liên kết nguồn mở
+trên website vẫn cần Internet. Chạy `mobile:database` trước khi export/build để tạo
+các module JSON tĩnh mà Metro đưa vào binary.
 
 App nhận link nội bộ `kinhtangpali://sutta/<bộ>/<uid>` (preview dùng
 `kinhtangpali-preview://…`) và mở đúng UID trong thư viện JSON trên máy. Link ngoài
@@ -61,8 +61,11 @@ native capabilities của binary đã cài.
 
 `npm run mobile:database` gọi `composeDocument()` cho mọi UID trong năm catalog,
 sinh mục lục, chỉ mục tìm kiếm toàn văn và playlist metadata. Nó lấy đúng segment
-ID, text, gap, credit, license và editorial status của web reader. Gói ZIP chứa JSON
-thuần, không có ảnh hay MP3, được bỏ qua trong git và tạo lại trước mỗi app build.
+ID, text, gap, credit, license và editorial status của web reader. Script tạo các
+tệp JSON trong `apps/mobile/src/offline-data/` cùng registry `require()` tĩnh; Metro
+đóng gói từng bài theo kiểu lazy load. ZIP chỉ giúp chuyển dữ liệu lên EAS; hook
+`eas-build-post-install` bung JSON trước khi Metro bundle, nên ZIP không vào binary
+và app không giải nén khi mở lần đầu. Tệp sinh được bỏ qua trong git.
 
 English Sujato được đóng gói theo Bilara `LICENSE.md` ở commit đã pin, được ghi blob
 vào `source/suttacentral.lock.json`. `vietnamese-current` không được đóng gói khi
@@ -258,13 +261,15 @@ npx eas-cli build --platform ios --profile production
 
 File [`.easignore`](../.easignore) đặt ở **gốc Git repository**. EAS đọc nó thay
 cho mọi `.gitignore`, kể cả khi lệnh chạy trong `apps/mobile`. Allowlist giữ app,
-JSON DB ZIP đã sinh, `src/lib`, hai registry thiết kế và notice; loại corpus nguồn,
-ảnh bìa web, MP3, dependency và kết quả build. Giữ các import dùng chung ngoài thư
+JSON DB ZIP đã sinh, `src/lib`, registry thiết kế và notice; loại corpus nguồn,
+ảnh bìa web, MP3, dependency và kết quả build. Tệp JSON đã bung bị loại khỏi archive
+EAS rồi được tạo lại bằng hook sau prebuild. Giữ các import dùng chung ngoài thư
 mục app; không đặt `EAS_PROJECT_ROOT=apps/mobile` để cắt chúng khỏi archive.
 
 Trước khi chạy `eas build`, từ gốc repository hãy chạy `npm run source:sync:manifest`
 và `npm run mobile:database`. Inspect archive phải có
-`apps/mobile/assets/offline/text-database.zip` và không có ảnh/MP3 hay corpus nguồn.
+`apps/mobile/assets/offline/text-database.zip`, hình nhận diện cần cho app config, và
+không có `apps/mobile/src/offline-data/`, ảnh/MP3 hay corpus nguồn.
 
 Sau khi đăng nhập Expo, kiểm tra archive trước lần dựng đầu tiên:
 
@@ -274,8 +279,8 @@ npx eas-cli build:inspect --platform android --stage archive --output ../../tmp/
 
 Lệnh inspect không bắt đầu cloud build. Thư mục output cần chưa tồn tại. Kiểm tra
 archive còn `apps/mobile/package-lock.json`, JSON DB ZIP, `src/lib/native`,
-`src/lib/audio` và `source/design-tokens.json`; không có `content`, `src/assets`,
-`.cache`, `node_modules` hoặc thông tin signing. Đây là thao tác cần thực hiện bằng
+`src/lib/audio`, `source/design-tokens.json`, `source/brand-mark.json` và hình Buddha;
+không có JSON đã bung, `content`, ảnh bìa web, `.cache`, `node_modules` hoặc thông tin signing. Đây là thao tác cần thực hiện bằng
 tài khoản phát hành, không phải bằng chứng đã được CI chạy.
 
 ## Tên ứng dụng và trang cửa hàng
@@ -355,7 +360,7 @@ tra nếu chưa có thiết bị.
 
 | Luồng | Kết quả cần quan sát |
 | --- | --- |
-| Cài mới khi bật chế độ máy bay | App giải nén JSON, mở mục lục và đọc MN1 không cần mạng |
+| Cài mới khi bật chế độ máy bay | Không có màn hình tải/giải nén; mục lục và MN1 mở ngay không cần mạng |
 | Chọn cả năm bộ kinh khi ngoại tuyến | Mỗi bộ có mục lục; Pāli, English có sẵn và Việt 2026 giữ đúng UID/segment |
 | Tìm từ tiếng Việt có dấu và thuật ngữ Pāli | Kết quả tìm đúng bài, không yêu cầu kết nối |
 | Mở Việt hiện hành chưa có license phân phối | Tab bị khóa, lý do được nêu; không có nội dung TMC trong database ngoại tuyến |
@@ -365,6 +370,7 @@ tra nếu chưa có thiết bị.
 | Tắt mạng, bấm Nghe | App báo rõ audio cần Internet; vị trí và reader vẫn dùng được |
 | Phát playlist, dùng Bài trước / Bài kế tiếp | Chỉ chuyển trong cùng bản nghe; vị trí của từng bài được lưu và khôi phục |
 | Tắt/bật Tự chuyển bài | Bật thì chuyển cùng phiên bản; tắt thì dừng ở cuối bài; lựa chọn còn sau khi mở lại |
+| Tự chuyển bài khi app chạy nền hoặc màn hình khóa | Bài kế trong cùng phiên bản bắt đầu; lock-screen metadata đổi theo bài |
 | Nghe tiếp sau đổi bài hoặc phần MP3 | Đúng phiên bản, mốc mới mặc định, đồng hồ cộng dồn và lock-screen controls đúng |
 | Ngắt tai nghe / Bluetooth hoặc nhận cuộc gọi | Không phát bất ngờ; tốc độ người nghe chọn được giữ lại |
 | VoiceOver / TalkBack, chữ lớn | Tab, switch, segment và nút phát có nhãn; chữ tiếng Việt/Pāli không bị cắt |

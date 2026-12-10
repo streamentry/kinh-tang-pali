@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { audioCollectionFor, currentAudioPlaylist, currentAudioTrack } from '../../apps/mobile/src/current-audio';
+import { audioCollectionFor, cachedAudioPlaylist, currentAudioPlaylist, currentAudioTrack } from '../../apps/mobile/src/current-audio';
 import { trackKey } from '../../src/lib/native/protocol';
 import { siteUrl, track } from '../helpers/mobile';
 
@@ -54,6 +54,18 @@ test('saved listening refreshes a full playlist and gets same-version previous a
   assert.equal(resolved.track.version.url, 'https://audio.example.org/mn2-current.mp3');
   assert.deepEqual(resolved.previous.map(item => item.uid), ['mn1']);
   assert.deepEqual(resolved.next.map(item => item.uid), ['mn3', 'mn4']);
+});
+
+test('a live playlist outage falls back to the bundled same-version neighbors', () => {
+  const saved = track('mn2');
+  const current = { ...saved, version: { ...saved.version, url: 'https://audio.example.org/mn2-live.mp3' } };
+  const rows = [track('mn1'), saved, track('mn3'), track('mn4')]
+    .map((item, index) => playlistItem(item, index + 1));
+  const resolved = cachedAudioPlaylist(saved, current, rows, siteUrl);
+  assert.equal(resolved.track.version.url, 'https://audio.example.org/mn2-live.mp3');
+  assert.deepEqual(resolved.previous.map(item => item.uid), ['mn1']);
+  assert.deepEqual(resolved.next.map(item => item.uid), ['mn3', 'mn4']);
+  assert.ok(resolved.next.every(item => item.version.id === saved.version.id));
 });
 
 test('playlist navigation stops at the first neighboring track without the selected version', async () => {

@@ -30,8 +30,8 @@ LOCALES = {"vi": "vi", "en": "en-US"}  # app-identity key -> Play language
 BASE = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
 RELEASE_NOTES = {
-    "vi": "Đọc và tìm kiếm kinh văn ngoại tuyến. Thêm bài trước/bài kế, lịch sử nghe, tiến độ và tự chuyển bài.",
-    "en-US": "Read and search scripture offline. Added previous/next tracks, saved listening progress and history, and auto-next.",
+    "vi": "Kinh văn có sẵn ngay sau khi cài. Tự chuyển bài tiếp tục khi nghe nền. Biểu tượng Buddha mới.",
+    "en-US": "Read offline as soon as the app is installed. Auto-next continues in background playback. New Buddha-inspired icon.",
 }
 _token: dict = {}
 

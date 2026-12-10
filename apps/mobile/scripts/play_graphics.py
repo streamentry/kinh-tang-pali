@@ -3,8 +3,9 @@
 
     python3 scripts/play_graphics.py build/store-media/play
 
-Colours come from source/design-tokens.json and the mark from assets/icon.png (itself generated from
-source/brand-mark.json), so the store art cannot drift from the website. Text uses Charter, a system
+Colours come from source/design-tokens.json and the generated Buddha silhouette from assets/icon.png
+(locked to source/brand-mark-buddha.png and source/brand-mark.json), so store art matches the website.
+Text uses Charter, a system
 serif with full Vietnamese and Pāli coverage, because the site's Noto Serif ships only as woff2 subsets.
 """
 from __future__ import annotations

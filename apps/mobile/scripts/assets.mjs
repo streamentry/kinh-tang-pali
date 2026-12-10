@@ -7,33 +7,44 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const app = fileURLToPath(new URL('..', import.meta.url));
 const mark = JSON.parse(readFileSync(path.join(root, 'source/brand-mark.json'), 'utf8'));
 const tokens = JSON.parse(readFileSync(path.join(root, 'source/design-tokens.json'), 'utf8'));
+const source = readFileSync(path.join(root, mark.source));
+const hash = value => createHash('sha256').update(value).digest('hex');
+const sourceSha256 = hash(source);
+if (sourceSha256 !== mark.sourceSha256) throw new Error('Buddha mark source hash differs from source/brand-mark.json.');
 const color = key => '#' + tokens[key].$value.components.map(n => Math.round(n * 255).toString(16).padStart(2, '0')).join('');
-const svg = (background, foreground, inset = 0) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${background ? `<rect width="64" height="64" fill="${background}"/>` : ''}<g transform="translate(${inset} ${inset}) scale(${(64 - 2 * inset) / 64})">${mark.paths.map(d => `<path d="${d}" fill="${foreground}"/>`).join('')}</g></svg>`;
+const specSha256 = hash(JSON.stringify({ mark, foreground: tokens[mark.foreground], background: tokens[mark.iconBackground] }));
+const dataUri = `data:image/png;base64,${source.toString('base64')}`;
+const svg = (background, scale) => {
+  const size = 64 * scale;
+  const offset = (64 - size) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${background ? `<rect width="64" height="64" fill="${background}"/>` : ''}<image href="${dataUri}" x="${offset}" y="${offset}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet"/></svg>`;
+};
 const sources = {
-  'icon.png': [svg(color(mark.iconBackground), color(mark.iconForeground)), 1024],
-  'adaptive-icon.png': [svg(null, color(mark.iconForeground), 12), 1024],
-  'splash-icon.png': [svg(null, color(mark.foreground)), 256],
+  'icon.png': [svg(color(mark.iconBackground), mark.appIconScale), 1024],
+  'adaptive-icon.png': [svg(null, mark.adaptiveIconScale), 1024],
+  'splash-icon.png': [svg(null, mark.splashScale), 256],
 };
 const directory = path.join(app, 'assets');
-const hash = value => createHash('sha256').update(value).digest('hex');
 if (process.argv.includes('--check')) {
   const lock = JSON.parse(readFileSync(path.join(directory, 'brand.lock.json'), 'utf8'));
-  for (const [name, [source]] of Object.entries(sources)) {
-    if (lock[name]?.source !== hash(source) || lock[name]?.file !== hash(readFileSync(path.join(directory, name)))) {
+  if (lock.sourceSha256 !== sourceSha256 || lock.specSha256 !== specSha256) {
+    throw new Error('Mobile brand source or sizing differs from the generated asset lock. Run npm run assets in apps/mobile.');
+  }
+  for (const [name, [sourceSvg]] of Object.entries(sources)) {
+    if (lock.files?.[name]?.source !== hash(sourceSvg) || lock.files?.[name]?.file !== hash(readFileSync(path.join(directory, name)))) {
       throw new Error(`Stale mobile brand asset: ${name}. Run npm run assets in apps/mobile after npm ci at the repository root.`);
     }
   }
-  console.log('Mobile icons match the website brand registries.');
+  console.log('Mobile app icons match the generated Buddha mark and design tokens.');
 } else {
-  // Reuse Astro's existing image tool; no second branding source or copied SVG.
   const { default: sharp } = await import('sharp');
   mkdirSync(directory, { recursive: true });
-  const lock = {};
-  for (const [name, [source, size]] of Object.entries(sources)) {
-    const image = await sharp(Buffer.from(source)).resize(size, size).png().toBuffer();
+  const lock = { sourceSha256, specSha256, files: {} };
+  for (const [name, [sourceSvg, size]] of Object.entries(sources)) {
+    const image = await sharp(Buffer.from(sourceSvg)).resize(size, size).png().toBuffer();
     writeFileSync(path.join(directory, name), image);
-    lock[name] = { source: hash(source), file: hash(image) };
+    lock.files[name] = { source: hash(sourceSvg), file: hash(image) };
   }
   writeFileSync(path.join(directory, 'brand.lock.json'), JSON.stringify(lock, null, 2) + '\n');
-  console.log('Generated mobile icons from the website Pāli Folio mark.');
+  console.log('Generated app icons from the Buddha mark used by the website.');
 }

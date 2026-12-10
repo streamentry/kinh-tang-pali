@@ -5,8 +5,8 @@ Run from apps/mobile after adb install:
     python3 scripts/android-smoke.py --output build/smoke
 
 No Metro server, account, test hooks, or successful website request is required.
-This checks JSON extraction, offline reading/search, and bookmark persistence, not
-audio. It keeps existing data and leaves the app on Home. Every command and UI wait
+This checks immediate bundle-backed JSON reading/search and bookmark persistence,
+not audio. It keeps existing data and leaves the app on Home. Every command and UI wait
 has a timeout.
 """
 
@@ -96,7 +96,7 @@ class Smoke:
             "started_at": datetime.now(timezone.utc).isoformat(),
             "status": "running",
             "checks": [],
-            "scope": "First-run JSON extraction and native read/search in airplane mode; bookmark and reading progress survive process restart; audio is not asserted.",
+            "scope": "Fresh-install launch, bundle-backed JSON read/search, and bookmark/reading progress in airplane mode; audio is not asserted.",
         }
 
     def command(self, *arguments: str, timeout: float = 15, cleanup: bool = False, binary: bool = False) -> bytes:
@@ -200,6 +200,16 @@ class Smoke:
             time.sleep(0.5)
         raise SmokeFailure(f"Timed out waiting for {name}. {last_problem}")
 
+    def assert_no_first_run_download(self, root: ET.Element):
+        text = normalized(" ".join(
+            value for node in native_nodes(root, self.args.package)
+            for value in (node.get("text", ""), node.get("content-desc", ""))
+        ))
+        unwanted = ("đang chuẩn bị thư viện ngoại tuyến", "đang lưu thư viện trên thiết bị", "downloading scripture")
+        found = [label for label in unwanted if label in text]
+        if found:
+            raise SmokeFailure("The reader showed a first-run download/preparation state: " + ", ".join(found))
+
     def tap(self, root: ET.Element, label: str):
         node = find_label(root, self.args.package, label)
         rectangle = bounds(node) if node is not None else None
@@ -231,8 +241,11 @@ class Smoke:
 
     def exercise(self):
         self.set_airplane_mode(True)
+        first_launch = time.monotonic()
         self.launch("launch")
-        home = self.wait_for("01-home", "Đọc & lắng nghe", "Cài đặt và sao lưu", "Mở thư viện", "Đã lưu")
+        home = self.wait_for("01-home", "Đọc & lắng nghe", "Cài đặt và sao lưu", "Mở thư viện", "Đã lưu", "bài kinh nằm sẵn trong ứng dụng")
+        self.assert_no_first_run_download(home)
+        self.report["first_launch_seconds"] = round(time.monotonic() - first_launch, 2)
         self.tap(home, "Cài đặt và sao lưu")
         settings = self.wait_for("02-settings", "Cài đặt & sao lưu", "Thư viện ngoại tuyến", "Xuất bản sao lưu", "Nhập bản sao lưu")
         self.tap(settings, "Đóng cài đặt")
@@ -243,6 +256,7 @@ class Smoke:
         home = self.wait_for("05-home-after-saved", "Đọc & lắng nghe", "Mở thư viện")
         self.tap(home, "Mở thư viện")
         library = self.wait_for("06-library-offline", "Năm bộ Nikāya", "Tìm trong toàn bộ kinh văn", "Kinh Pháp Môn Căn Bản")
+        self.assert_no_first_run_download(library)
         self.tap(library, "Tìm trong toàn bộ kinh văn")
         self.command("shell", "input", "text", "mn1")
         library = self.wait_for("07-search-offline", "Kinh Pháp Môn Căn Bản")
