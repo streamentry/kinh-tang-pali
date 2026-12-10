@@ -48,15 +48,16 @@ REVIEW_NOTES = (
     "previous/next track navigation in the same audio version; listening history, position and bookmarks saved "
     "on the device (tabs 'Đang đọc' / 'Đang nghe'); "
     "and progress backup/restore through the share sheet (settings, 'Cài đặt và sao lưu').\n"
-    "Offline test: enable Airplane Mode, open the library, choose Trung Bộ and open MN 1. The Pali, English and "
+    "Offline test: install on a clean device in Airplane Mode. The library opens without a download prompt. "
+    "Choose Trung Bộ and open MN 1. The Pali, English and "
     "project Vietnamese segments remain readable; turn on search to find a passage. Audio streams and requires "
     "internet. Re-enable the network, play from MN 2, test previous/next, auto-next and saved listening history.\n"
     "Third-party content: reference translations are credited to their translators on every page and on the "
     "Sources page; the Pali root text is public domain (SuttaCentral)."
 )
 WHATS_NEW = {
-    "vi": "Đọc và tìm kiếm kinh văn ngoại tuyến. Thêm bài trước/bài kế, lịch sử nghe, tiến độ và tự chuyển bài.",
-    "en-US": "Read and search scripture offline. Added previous/next tracks, saved listening progress and history, and auto-next.",
+    "vi": "Kinh văn có sẵn ngay sau khi cài. Tự chuyển bài tiếp tục khi nghe nền. Biểu tượng Buddha mới.",
+    "en-US": "Read offline as soon as the app is installed. Auto-next continues in background playback. New Buddha-inspired icon.",
 }
 SCREENSHOT_SETS = {"ios-iphone-6.9": "APP_IPHONE_67", "ios-ipad-13": "APP_IPAD_PRO_3GEN_129"}
 

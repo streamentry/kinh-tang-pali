@@ -57,9 +57,11 @@ kinh văn, nguồn, giấy phép và lịch sử chất lượng có mặt trong
 | Tệp | Trách nhiệm |
 | --- | --- |
 | `source/design-tokens.json` | Giá trị chuẩn duy nhất của màu, khoảng cách, radius, font, measure, duration |
-| `source/brand-mark.json` | Hình học dấu Pāli Folio và tên token dùng cho logo / favicon |
+| `source/brand-mark.json` | Asset hình Buddha đã sinh, SHA-256, token màu và tỷ lệ dùng cho logo / favicon |
+| `source/brand-mark-buddha.png` | Hình silhouette trong suốt, nguồn chung cho web và app |
 | `scripts/brand-assets.mjs` | Sinh SVG, ICO, PNG và Apple touch icon; kiểm nguồn / hash raster |
-| `src/components/BrandMark.astro` | Dấu SVG chung trong header và footer, dùng `currentColor` |
+| `public/logo-mark.png` | Bản 512px trong suốt dùng ở header và footer |
+| `src/components/BrandMark.astro` | Dấu chung trong header và footer, đường dẫn theo base của site |
 | `scripts/design-tokens.mjs` | Sinh CSS và kiểm sự đồng nhất với registry |
 | `public/styles/tokens.css` | CSS sinh tự động; không chỉnh tay |
 | `public/styles/fonts.css` | Font tự lưu trữ và unicode range |
@@ -80,11 +82,13 @@ Sửa registry → `npm run design:generate` → `npm run design:check`.
 CI kiểm generated CSS khớp byte-for-byte. Mọi component dùng semantic token;
 không viết hex, font stack hoặc palette riêng vào style cục bộ. Không chồng một
 stylesheet “v2 overrides” lên kiểu cũ. Sửa component tại nguồn chung.
-Logo là **Pāli Folio**: chữ P serif tự vẽ, tách gáy và phần trang bằng một khe trắng.
-Tên đầy đủ vẫn là chữ Noto Serif thật, giữ đủ dấu Việt/Pāli. Favicon dùng cùng hình
-học, đảo sang trắng trên xanh trầm; có SVG, ICO 16/32px, PNG 32px và Apple touch icon
-180px. Không là biểu tượng tôn giáo hay dấu hiệu chứng nhận. `design:generate` sinh
-cả token lẫn bộ nhận diện; `design:check` chặn SVG hoặc nguồn/hash raster lệch registry.
+Logo là silhouette Đức Phật ngồi thiền do ImageGen tạo riêng cho dự án. Đây là dấu
+nhận diện hiện đại, không phải ảnh lịch sử, biểu tượng cổ hay dấu chứng nhận. Giữ
+hình đơn sắc theo token accent trên nền giấy; không thêm hào quang, chữ, texture hoặc
+chi tiết nghi lễ. Tên đầy đủ vẫn dùng chữ Noto Serif thật, giữ đủ dấu Việt/Pāli.
+Favicon dùng cùng hình trên nền giấy; có SVG, ICO 16/32px, PNG 32px và Apple touch
+icon 180px. `design:generate` sinh cả token lẫn bộ nhận diện; `design:check` kiểm
+asset nguồn, hash và mọi raster theo registry.
 Chi tiết cách dùng tại [`docs/brand.md`](docs/brand.md).
 
 ## 4. Token và màu
@@ -317,8 +321,9 @@ khảo có quyền phân phối `NOASSERTION`. English Sujato chỉ được đ�
 phát từ URL đã đăng và cần Internet. Không đưa nội dung English/Vietnamese khác vào
 gói nếu lock không có căn cứ quyền phù hợp.
 
-Màu native đọc trực tiếp `source/design-tokens.json`; icon ứng dụng sinh từ cùng
-`source/brand-mark.json`. Phần điều hướng native dùng font hệ thống để hỗ trợ cỡ
+Màu native đọc trực tiếp `source/design-tokens.json`; icon ứng dụng sinh từ silhouette
+trong `source/brand-mark-buddha.png` và thông số trong `source/brand-mark.json`.
+Phần điều hướng native dùng font hệ thống để hỗ trợ cỡ
 chữ và accessibility của thiết bị; kinh văn dùng serif hệ thống. Giữ vùng chạm ít
 nhất 44 điểm, safe area, nhãn VoiceOver / TalkBack, nền sáng, tương phản, nhãn rõ
 cho từng lớp và phân biệt kinh văn với tóm tắt/diễn giải. Không thêm streak, điểm

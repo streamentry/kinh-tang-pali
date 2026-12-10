@@ -8,7 +8,7 @@ import { Button, clock, Icon, IconButton, ui } from './ui';
 import { trackKey } from '../../../src/lib/native/protocol';
 import { SeekInteraction } from './seek-interaction';
 
-export type Playback = ReturnType<typeof usePlayback>;
+export type Playback = ReturnType<typeof usePlayback> & { queueNotice?: string | null };
 export function PlayerSheet({ visible, onClose, playback, onRead, onInteraction }: {
   visible: boolean; onClose(): void; playback: Playback; onRead(url: string): void; onInteraction(): void;
 }) {
@@ -74,6 +74,9 @@ export function PlayerSheet({ visible, onClose, playback, onRead, onInteraction 
             onValueChange={playback.setAutoNext} trackColor={{ false: colors.line, true: colors.accentSoft }}
             thumbColor={status.autoNext ? colors.accent : colors.muted} ios_backgroundColor={colors.line} />
         </View>
+        {playback.queueNotice && <View style={ui.warning}>
+          <Text accessibilityRole="alert" style={ui.warningText}>{playback.queueNotice}</Text>
+        </View>}
         <View style={styles.trackNavigation}>
           <Pressable accessibilityRole="button" accessibilityLabel="Bài nghe trước"
             accessibilityState={{ disabled: !status.previousAvailable }} disabled={!status.previousAvailable}

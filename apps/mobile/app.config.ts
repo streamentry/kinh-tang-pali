@@ -59,12 +59,11 @@ const config: ExpoConfig = {
   android: {
     package: applicationId,
     versionCode: buildNumber,
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: color('accent') },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: color('paper') },
     blockedPermissions: ['android.permission.RECORD_AUDIO'],
   },
   plugins: [
     ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: true, enableBackgroundRecording: false }],
-    'react-native-zip-archive',
     'expo-sqlite',
     'expo-sharing',
     'expo-status-bar',

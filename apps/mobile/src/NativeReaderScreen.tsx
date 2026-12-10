@@ -9,7 +9,7 @@ import type { NativeTrack, PageInfo, ReadingPosition } from '../../../src/lib/na
 import type { OfflineAudioTrack, OfflineCatalogItem, OfflineTextDocument } from './offline-database-core';
 import type { OfflineDatabaseState, OfflineTextDatabase } from './offline-text-database';
 import { colors } from './theme';
-import { Button, clock, EmptyState, Icon, ProgressBar, ui } from './ui';
+import { Button, clock, EmptyState, Icon, ui } from './ui';
 
 export interface NativeReaderHandle {
   capture(): Promise<boolean>;
@@ -95,7 +95,7 @@ export const NativeReaderScreen = forwardRef<NativeReaderHandle, NativeReaderPro
   const lastSaved = useRef('');
   const navigationRequest = useRef(0);
   const scheduleSaveRef = useRef<() => void>(() => {});
-  const data = props.database.status === 'ready' ? props.database.database : null;
+  const data = props.database.database;
 
   currentDoc.current = document;
   currentLayer.current = layer;
@@ -312,21 +312,6 @@ export const NativeReaderScreen = forwardRef<NativeReaderHandle, NativeReaderPro
 
   if (documentLoading) return <View style={styles.center}><ActivityIndicator color={colors.accent} /><Text style={ui.body}>Mở bản kinh đã lưu…</Text></View>;
   if (viewError && !document) return <View style={ui.content}><EmptyState icon="alert-circle-outline" title="Chưa mở được bài kinh">{viewError}</EmptyState><Button secondary onPress={() => setViewError(null)}>Đóng</Button></View>;
-  if (!data) {
-    if (props.database.status === 'preparing') return <View style={styles.preparing}>
-      <ActivityIndicator color={colors.accent} />
-      <Text accessibilityRole="header" style={ui.sectionTitle}>Đang chuẩn bị thư viện ngoại tuyến</Text>
-      <Text style={ui.body}>Lần đầu cài đặt, ứng dụng lưu toàn bộ kinh văn và mục lục trên thiết bị.</Text>
-      <ProgressBar value={props.database.progress} />
-      <Text style={ui.small}>{Math.round(props.database.progress * 100)}%</Text>
-    </View>;
-    if (props.database.status === 'error') return <View style={ui.content}>
-      <EmptyState icon="cloud-offline-outline" title="Thư viện chưa sẵn sàng">{props.database.message}</EmptyState>
-      <Button onPress={props.database.retry}>Thử chuẩn bị lại</Button>
-    </View>;
-    return null;
-  }
-
   if (!document) return <View style={styles.library}>
     <View style={styles.libraryIntro}>
       <Text style={ui.eyebrow}>THƯ VIỆN ĐÃ LƯU TRÊN MÁY</Text>
@@ -464,7 +449,6 @@ function SegmentRow({ segment, layer, textSize }: {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  preparing: { flex: 1, justifyContent: 'center', gap: 16, padding: 24, maxWidth: 620, width: '100%', alignSelf: 'center' },
   library: { flex: 1 },
   libraryIntro: { paddingHorizontal: 24, paddingTop: 18, paddingBottom: 8, gap: 4 },
   search: { marginHorizontal: 20, marginVertical: 12, minHeight: 48, paddingHorizontal: 14, borderRadius: 4,

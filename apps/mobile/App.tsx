@@ -12,7 +12,7 @@ import {
 import { openProgressStore, type Bookmark, type ProgressStore, type SavedListening, type SavedReading } from './src/storage';
 import { resolveReadingAppLink } from './src/app-links';
 import { usePlayback } from './src/usePlayback';
-import { currentAudioPlaylist, currentAudioTrack } from './src/current-audio';
+import { audioCollectionFor, cachedAudioPlaylist, currentAudioPlaylist, currentAudioTrack } from './src/current-audio';
 import { NativeReaderScreen, type NativeReaderHandle } from './src/NativeReaderScreen';
 import { useOfflineTextDatabase } from './src/offline-text-database';
 import { ListeningSaveNotice, MiniPlayer, PlayerSheet } from './src/PlayerSheet';
@@ -64,6 +64,7 @@ function Companion({ store }: { store: ProgressStore }) {
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [resolvingAudio, setResolvingAudio] = useState(false);
+  const [audioQueueNotice, setAudioQueueNotice] = useState<string | null>(null);
   const reader = useRef<NativeReaderHandle>(null);
   const audioRequest = useRef(0);
   const audioAbort = useRef<AbortController | null>(null);
@@ -115,11 +116,11 @@ function Companion({ store }: { store: ProgressStore }) {
     return () => { active = false; subscription.remove(); };
   }, []);
   useEffect(() => {
-    if (!incomingLink || offlineDatabase.status !== 'ready') return;
+    if (!incomingLink) return;
     const pageUrl = resolveReadingAppLink(incomingLink, SITE_URL, APP_SCHEME);
     setIncomingLink(null);
     if (pageUrl) openPage(pageUrl);
-  }, [incomingLink, offlineDatabase.status, openPage]);
+  }, [incomingLink, openPage]);
   const selectTab = (next: Tab) => {
     navigation.invalidate();
     void reader.current?.capture(); playback.flush();
@@ -172,17 +173,25 @@ function Companion({ store }: { store: ProgressStore }) {
     const request = ++audioRequest.current;
     const controller = new AbortController(); audioAbort.current = controller;
     setResolvingAudio(true);
+    setAudioQueueNotice(null);
     try {
       let resolved: { track: NativeTrack; previous: NativeTrack[]; next: NativeTrack[] };
+      let queueNotice: string | null = null;
       try {
         resolved = await currentAudioPlaylist(savedTrack, SITE_URL, undefined, controller.signal);
       } catch (queueError) {
         if (controller.signal.aborted) throw queueError;
-        // Keep one saved track playable if the neighboring-track list is unavailable.
-        resolved = { track: await currentAudioTrack(savedTrack, SITE_URL, undefined, controller.signal), previous: [], next: [] };
+        const current = await currentAudioTrack(savedTrack, SITE_URL, undefined, controller.signal);
+        const collection = audioCollectionFor(savedTrack, SITE_URL);
+        const cached = await offlineDatabase.database.getAudioPlaylist(collection);
+        resolved = cachedAudioPlaylist(savedTrack, current, cached, SITE_URL);
+        queueNotice = resolved.next.length
+          ? 'Danh sách trực tuyến chưa tải được. Tự chuyển bài dùng metadata trong ứng dụng; cần mạng để phát MP3.'
+          : 'Danh sách trực tuyến chưa tải được. Không có bài kế tiếp trong danh sách kèm ứng dụng.';
       }
       if (backupOperation.current || request !== audioRequest.current || controller.signal.aborted) return;
       playback.playTrack(resolved.track, undefined, resolved.next, resolved.previous);
+      setAudioQueueNotice(queueNotice);
       setPlayerVisible(true); refresh();
       if (trackKey(resolved.track) !== trackKey(savedTrack)) {
         Alert.alert('Bản audio đã cập nhật', 'Ứng dụng mở bản mới từ website. Tiến độ của bản thu cũ vẫn nằm trong lịch sử nghe và bản sao lưu.');
@@ -199,11 +208,12 @@ function Companion({ store }: { store: ProgressStore }) {
   // player. Keep native controller/lifecycle saves independent of these controls.
   const playerControls = {
     ...playback,
+    queueNotice: audioQueueNotice,
     toggle: () => { cancelPendingAudio(); playback.toggle(); },
     retry: () => { cancelPendingAudio(); playback.retry(); },
     retrySaves: () => { cancelPendingAudio(); const saved = playback.retrySaves(); refresh(); return saved; },
     pause: () => { cancelPendingAudio(); playback.pause(); },
-    stop: () => { cancelPendingAudio(); const saved = playback.stop(); refresh(); return saved; },
+    stop: () => { cancelPendingAudio(); setAudioQueueNotice(null); const saved = playback.stop(); refresh(); return saved; },
     stopAfterCurrent: () => { cancelPendingAudio(); playback.stopAfterCurrent(); },
     seek: (seconds: number) => { cancelPendingAudio(); playback.seek(seconds); },
     skip: (seconds: number) => { cancelPendingAudio(); playback.skip(seconds); },
@@ -303,17 +313,9 @@ function Companion({ store }: { store: ProgressStore }) {
         <View style={{ gap: 12 }}><Text style={ui.eyebrow}>THƯ VIỆN CỦA BẠN</Text><Text accessibilityRole="header" style={ui.title}>Đọc &amp; lắng nghe</Text>
           <Text style={ui.body}>{records.readings.length || listenings.length ? 'Tiếp tục từ chỗ bạn đã dừng.' : 'Chọn một bài kinh. Ứng dụng sẽ nhớ chỗ bạn dừng.'}</Text>
         </View>
-        {offlineDatabase.status === 'preparing' && <View style={ui.warning}>
-          <Text style={ui.warningText}>Đang chuẩn bị kinh văn ngoại tuyến · {Math.round(offlineDatabase.progress * 100)}%</Text>
-          <ProgressBar value={offlineDatabase.progress} />
-        </View>}
-        {offlineDatabase.status === 'error' && <View style={ui.warning}>
-          <Text style={ui.warningText}>{offlineDatabase.message}</Text>
-          <Button secondary onPress={offlineDatabase.retry}>Thử chuẩn bị lại</Button>
-        </View>}
-        {offlineDatabase.status === 'ready' && <Text style={ui.small}>
-          {offlineDatabase.database.manifest.documentCount.toLocaleString('vi-VN')} bài kinh sẵn có ngoại tuyến. Audio cần Internet.
-        </Text>}
+        <Text style={ui.small}>
+          {offlineDatabase.database.manifest.documentCount.toLocaleString('vi-VN')} bài kinh nằm sẵn trong ứng dụng. Đọc và tìm kiếm không cần mạng; audio cần Internet.
+        </Text>
         <Button icon="book-outline" onPress={() => selectTab('reader')}>Mở thư viện</Button>
         {records.readings.length > 0 && <Section title="Đang đọc">{records.readings.slice(0, 4).map(item => <ReadingCard key={item.pageUrl} item={item} onPress={() => openPage(item.pageUrl)} />)}</Section>}
         {listenings.length > 0 && <Section title="Đang nghe">{listenings.slice(0, 3).map(item => <ListeningCard key={trackKey(item.track)} item={item} onPress={() => void resumeAudio(item)} />)}</Section>}
@@ -360,12 +362,7 @@ function Companion({ store }: { store: ProgressStore }) {
             <Text style={ui.small}>Nếu trang đọc chưa phản hồi, bản sao dùng vị trí gần nhất đã lưu trên thiết bị. Nhập bản sao dừng audio và đóng bài đang mở để tải lại tiến độ.</Text>
           </Section>
           <Section title="Thư viện ngoại tuyến">
-            {offlineDatabase.status === 'ready'
-              ? <Text style={ui.body}>{offlineDatabase.database.manifest.documentCount.toLocaleString('vi-VN')} bài, {offlineDatabase.database.manifest.segmentCount.toLocaleString('vi-VN')} đoạn, tìm kiếm toàn văn. Không tải ảnh hoặc MP3.</Text>
-              : offlineDatabase.status === 'preparing'
-                ? <Text style={ui.body}>Đang lưu thư viện trên thiết bị: {Math.round(offlineDatabase.progress * 100)}%.</Text>
-                : <Text accessibilityRole="alert" style={ui.warningText}>{offlineDatabase.message}</Text>}
-            {offlineDatabase.status === 'error' && <Button secondary onPress={offlineDatabase.retry}>Thử chuẩn bị lại</Button>}
+            <Text style={ui.body}>{offlineDatabase.database.manifest.documentCount.toLocaleString('vi-VN')} bài, {offlineDatabase.database.manifest.segmentCount.toLocaleString('vi-VN')} đoạn, tìm kiếm toàn văn. Nội dung nằm trong gói ứng dụng; không cần tải lần đầu.</Text>
           </Section>
           <Section title="Nội dung &amp; riêng tư"><Text style={ui.body}>Pāli, English và bản Việt 2026 cùng mục lục và tìm kiếm được lưu trên thiết bị. Bản Việt hiện hành không được đóng gói vì nguồn đã ghim chưa xác nhận quyền phân phối.</Text>
             <Text style={ui.body}>Audio phát trực tuyến và cần Internet. Tiến độ đọc, nghe, tùy chọn tự chuyển bài và dấu trang chỉ lưu trên máy.</Text>

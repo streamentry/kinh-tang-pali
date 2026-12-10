@@ -1,20 +1,31 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 
-test('brand assets stay linked to canonical geometry and palette', () => {
+const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
+
+test('Buddha logo and native icons stay linked to the generated source and palette', () => {
   execFileSync(process.execPath, ['scripts/brand-assets.mjs', '--check']);
+  execFileSync(process.execPath, ['apps/mobile/scripts/assets.mjs', '--check']);
   const mark = JSON.parse(readFileSync('source/brand-mark.json', 'utf8'));
+  const source = readFileSync(mark.source);
+  assert.equal(hash(source), mark.sourceSha256);
   const component = readFileSync('src/components/BrandMark.astro', 'utf8');
-  assert.match(component, /source\/brand-mark\.json/);
-  assert.match(component, /currentColor/);
+  assert.match(component, /withBase\('logo-mark\.png'\)/);
   assert.match(component, /aria-hidden="true"/);
+  assert.match(component, /width="48" height="48"/);
+  const logoMark = readFileSync('public/logo-mark.png');
+  const faviconMark = readFileSync('public/favicon-mark.png');
   for (const name of ['logo', 'favicon']) {
     const svg = readFileSync(`public/${name}.svg`, 'utf8');
-    for (const path of mark.paths) assert.ok(svg.includes(`d="${path}"`));
+    const image = name === 'logo' ? logoMark : faviconMark;
+    assert.ok(svg.includes(`data:image/png;base64,${image.toString('base64')}`));
     assert.doesNotMatch(svg, /<text|<script|https?:\/\/(?!www\.w3\.org)/);
   }
+  assert.doesNotMatch(readFileSync('public/logo.svg', 'utf8'), /<rect/);
+  assert.match(readFileSync('public/favicon.svg', 'utf8'), /<rect[^>]+fill="#f9faf7"/);
 });
 
 test('packaged favicon fallbacks have real sizes and intact ICO frames', () => {
