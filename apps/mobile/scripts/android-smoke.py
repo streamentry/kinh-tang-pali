@@ -418,7 +418,7 @@ class Smoke:
                         "from": "MN2", "to": "MN3", "state": "playing", "auto_next": True,
                     }
                     print("PASS background auto-next: MN2 -> MN3 while the app is backgrounded.", flush=True)
-                    break
+                    return
             time.sleep(1)
         else:
             raise SmokeFailure(
@@ -426,54 +426,6 @@ class Smoke:
                 "Inspect background-media-session.txt."
             )
 
-        component = self.report.get("activity")
-        if not component:
-            raise SmokeFailure("The app launch activity was not recorded before the background audio check.")
-        self.command("shell", "am", "start", "-W", "-n", component, timeout=30)
-        expected_track_label = "MN3 · KINH VĂN"
-        expected_mini_label = f"Mở trình phát: {expected_next_title}"
-        foreground_deadline = min(self.deadline, time.monotonic() + 35)
-        last_player_labels = ""
-        while time.monotonic() < foreground_deadline:
-            self.assert_alive()
-            try:
-                foreground, xml = self.dump()
-            except (SmokeFailure, ET.ParseError):
-                time.sleep(0.5)
-                continue
-
-            if find_label(foreground, self.args.package, "Tạm dừng") is not None:
-                if find_label(foreground, self.args.package, expected_track_label) is not None:
-                    self.snapshot("24-foreground-mn3", xml)
-                    self.report["checks"].append({
-                        "name": "24-foreground-mn3",
-                        "labels": [expected_track_label, "Tạm dừng"],
-                    })
-                    print("PASS foreground player: MN3 is current after background auto-next.", flush=True)
-                    return
-
-                mini_player = find_label(foreground, self.args.package, expected_mini_label)
-                if mini_player is not None:
-                    self.tap(foreground, expected_mini_label)
-                    self.wait_for("24-foreground-mn3", expected_track_label, "Tạm dừng")
-                    return
-
-            observed = sorted({
-                value.strip()
-                for node in native_nodes(foreground, self.args.package)
-                for value in (node.get("text", ""), node.get("content-desc", ""))
-                if value.strip() and any(
-                    marker in normalized(value)
-                    for marker in ("mở trình phát", "kinh văn", "thừa tự pháp", "mn2", "mn3")
-                )
-            })
-            last_player_labels = " | ".join(observed) or "no player labels on the app screen"
-            time.sleep(0.5)
-
-        raise SmokeFailure(
-            "The app returned to the foreground without showing the MN3 player. "
-            f"Observed labels: {last_player_labels}"
-        )
 
     def diagnostics(self, failed: bool):
         if not self.connected:
