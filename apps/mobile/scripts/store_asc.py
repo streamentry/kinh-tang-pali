@@ -56,8 +56,8 @@ REVIEW_NOTES = (
     "Sources page; the Pali root text is public domain (SuttaCentral)."
 )
 WHATS_NEW = {
-    "vi": "Kinh văn có sẵn ngay sau khi cài. Tự chuyển bài tiếp tục khi nghe nền. Biểu tượng Buddha mới.",
-    "en-US": "Read offline as soon as the app is installed. Auto-next continues in background playback. New Buddha-inspired icon.",
+    "vi": "Tự chuyển sang bài nghe kế tiếp ổn định hơn khi ứng dụng chạy nền.",
+    "en-US": "Auto-next now continues more reliably during background playback.",
 }
 SCREENSHOT_SETS = {"ios-iphone-6.9": "APP_IPHONE_67", "ios-ipad-13": "APP_IPAD_PRO_3GEN_129"}
 

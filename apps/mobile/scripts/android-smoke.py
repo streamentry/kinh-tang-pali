@@ -34,6 +34,45 @@ def normalized(value: str) -> str:
     return " ".join(unicodedata.normalize("NFC", value).split()).casefold()
 
 
+def clock_seconds(value: str) -> int | None:
+    parts = value.strip().split(":")
+    if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and len(parts[1]) == 2:
+        return int(parts[0]) * 60 + int(parts[1])
+    if len(parts) == 3 and all(part.isdigit() for part in parts) and len(parts[1]) == 2 and len(parts[2]) == 2:
+        return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+    return None
+
+
+def player_times(root: ET.Element, package: str) -> tuple[int, int] | None:
+    values = []
+    for node in native_nodes(root, package):
+        value = node.get("text", "").strip()
+        seconds = clock_seconds(value)
+        rectangle = bounds(node)
+        if seconds is not None and rectangle:
+            values.append((rectangle[1], rectangle[0], seconds))
+    values.sort()
+    # The player renders elapsed time and duration side by side beneath its
+    # seek slider. They are the last pair on that row in the native tree.
+    for left, right in zip(values, values[1:]):
+        if abs(left[0] - right[0]) <= 20 and right[1] > left[1]:
+            return left[2], right[2]
+    return None
+
+
+def find_accessibility_prefix(root: ET.Element, package: str, prefix: str) -> ET.Element | None:
+    wanted = normalized(prefix)
+    matches = []
+    for node in native_nodes(root, package):
+        rectangle = bounds(node)
+        label = normalized(node.get("content-desc", ""))
+        if not rectangle or not label.startswith(wanted + " "):
+            continue
+        left, top, right, bottom = rectangle
+        matches.append(((right - left) * (bottom - top), node))
+    return min(matches, key=lambda item: item[0])[1] if matches else None
+
+
 def bounds(node: ET.Element) -> tuple[int, int, int, int] | None:
     match = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
     if not match:
@@ -96,7 +135,7 @@ class Smoke:
             "started_at": datetime.now(timezone.utc).isoformat(),
             "status": "running",
             "checks": [],
-            "scope": "Fresh-install launch, bundle-backed JSON read/search, and bookmark/reading progress in airplane mode; audio is not asserted.",
+            "scope": "Offline first-launch/read/search/bookmark checks, then online background audio auto-next from MN2 to MN3.",
         }
 
     def command(self, *arguments: str, timeout: float = 15, cleanup: bool = False, binary: bool = False) -> bytes:
@@ -181,8 +220,8 @@ class Smoke:
             raise SmokeFailure("Android screenshot did not return a PNG.")
         (self.output / f"{name}.png").write_bytes(png)
 
-    def wait_for(self, name: str, *labels: str) -> ET.Element:
-        until = min(self.deadline, time.monotonic() + 35)
+    def wait_for(self, name: str, *labels: str, timeout: float = 35) -> ET.Element:
+        until = min(self.deadline, time.monotonic() + timeout)
         last_problem = "No UI hierarchy returned."
         while time.monotonic() < until:
             self.assert_alive()
@@ -297,6 +336,105 @@ class Smoke:
         self.tap(library, "Tiếp tục")
         self.wait_for("17-final-home", "Đọc & lắng nghe", "Cài đặt và sao lưu")
         self.assert_alive()
+        self.exercise_background_auto_next()
+
+    def exercise_background_auto_next(self):
+        # Text was exercised in Airplane Mode. Audio is intentionally streamed.
+        self.set_airplane_mode(False)
+        home = self.dump()[0]
+        self.tap(home, "Mở thư viện")
+        library = self.wait_for("18-audio-library", "Năm bộ Nikāya", "Tìm trong toàn bộ kinh văn")
+        self.tap(library, "Tìm trong toàn bộ kinh văn")
+        # The offline smoke left the search field on MN1. Clear it with native
+        # key events before selecting MN2, whose next queued sutta is MN3.
+        self.command("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+        for _ in range(8):
+            self.command("shell", "input", "keyevent", "KEYCODE_DEL")
+        self.command("shell", "input", "text", "mn2")
+        library = self.wait_for("19-audio-search-mn2", "Mở MN2")
+        self.tap(library, "Mở MN2")
+        reader = self.wait_for("20-audio-reader-mn2", "MN2")
+        self.tap(reader, "Nghe")
+        choices = self.wait_for("21-audio-versions", "BẢN NGHE", "Phát")
+        version_button = find_accessibility_prefix(choices, self.args.package, "Phát")
+        if version_button is None:
+            raise SmokeFailure("No accessible audio version is available for MN2.")
+        label = version_button.get("content-desc", "")
+        self.tap(choices, label)
+
+        player = self.wait_for(
+            "22-player-mn2", "MN2 · KINH VĂN", "Vị trí phát", "Tự chuyển bài", "Tạm dừng", timeout=60
+        )
+        queue = find_label(player, self.args.package, "Tiếp tục qua")
+        if queue is None:
+            raise SmokeFailure("MN2 audio opened without a queued next track; auto-next cannot be verified.")
+        toggle = find_label(player, self.args.package, "Tự chuyển sang bài nghe kế tiếp")
+        if toggle is None:
+            raise SmokeFailure("The auto-next switch is missing from the player.")
+        if toggle.get("checked") != "true":
+            self.tap(player, "Tự chuyển sang bài nghe kế tiếp")
+            player = self.wait_for("22-player-mn2-auto-next", "Tự chuyển bài", "Tạm dừng")
+            toggle = find_label(player, self.args.package, "Tự chuyển sang bài nghe kế tiếp")
+        if toggle is None or toggle.get("checked") != "true":
+            raise SmokeFailure("Could not enable auto-next for the background playback check.")
+
+        slider = find_label(player, self.args.package, "Vị trí phát")
+        rectangle = bounds(slider) if slider is not None else None
+        times = player_times(player, self.args.package)
+        if not rectangle or not times:
+            raise SmokeFailure("Could not read the player seek bar and clock to reach the end of MN2.")
+        current, duration = times
+        if duration <= 0:
+            raise SmokeFailure(f"Invalid MN2 audio duration: {duration}")
+        target = max(0, duration - 4)
+        left, top, right, bottom = rectangle
+        width = max(1, right - left)
+        start_x = left + max(3, min(width - 3, round(width * current / duration)))
+        end_x = left + max(3, min(width - 3, round(width * target / duration)))
+        center_y = (top + bottom) // 2
+        self.command("shell", "input", "swipe", str(start_x), str(center_y), str(end_x), str(center_y), "600")
+
+        seek_deadline = min(self.deadline, time.monotonic() + 25)
+        while time.monotonic() < seek_deadline:
+            self.assert_alive()
+            root, xml = self.dump()
+            observed = player_times(root, self.args.package)
+            if observed and observed[1] > 0 and observed[0] >= observed[1] - 8:
+                self.snapshot("23-mn2-near-end", xml)
+                break
+            time.sleep(0.5)
+        else:
+            raise SmokeFailure("MN2 could not seek near its end before backgrounding.")
+
+        self.command("shell", "input", "keyevent", "KEYCODE_HOME")
+        expected_next_title = "Kinh Thừa Tự Pháp"
+        background_deadline = min(self.deadline, time.monotonic() + 75)
+        last_media_session = ""
+        while time.monotonic() < background_deadline:
+            self.assert_alive()
+            last_media_session = self.command("shell", "dumpsys", "media_session", timeout=10).decode(
+                "utf-8", errors="replace"
+            )
+            (self.output / "background-media-session.txt").write_text(last_media_session, encoding="utf-8")
+            if self.args.package in last_media_session and expected_next_title in last_media_session:
+                if re.search(r"state\s*=\s*(?:3|PLAYING)", last_media_session, re.IGNORECASE):
+                    self.report["background_auto_next"] = {
+                        "from": "MN2", "to": "MN3", "state": "playing", "auto_next": True,
+                    }
+                    print("PASS background auto-next: MN2 -> MN3 while the app is backgrounded.", flush=True)
+                    break
+            time.sleep(1)
+        else:
+            raise SmokeFailure(
+                "MediaSession did not report MN3 playing in the background after MN2 reached EOF. "
+                "Inspect background-media-session.txt."
+            )
+
+        component = self.report.get("activity")
+        if not component:
+            raise SmokeFailure("The app launch activity was not recorded before the background audio check.")
+        self.command("shell", "am", "start", "-W", "-n", component, timeout=30)
+        self.wait_for("24-foreground-mn3", "MN3 · KINH VĂN", "Tạm dừng")
 
     def diagnostics(self, failed: bool):
         if not self.connected:
@@ -325,7 +463,7 @@ def main() -> int:
     parser.add_argument("--package", default="io.github.streamentry.kinhtangpali.preview")
     parser.add_argument("--serial", help="ADB device serial; defaults to ANDROID_SERIAL or the only ready device")
     parser.add_argument("--adb", default="adb", help="ADB executable")
-    parser.add_argument("--timeout", type=int, default=180, help="Overall interaction timeout in seconds (30–600); final diagnostics add at most about 45s")
+    parser.add_argument("--timeout", type=int, default=360, help="Overall interaction timeout in seconds (30–600); final diagnostics add at most about 45s")
     args = parser.parse_args()
     if not 30 <= args.timeout <= 600:
         parser.error("--timeout must be between 30 and 600 seconds")

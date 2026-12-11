@@ -72,7 +72,7 @@ function nativePlatform(): PlaybackPlatform {
           dispose: () => playlist.release(),
         };
       }
-      const player = createAudioPlayer({ uri: url }, { updateInterval: 500 });
+      const player = createAudioPlayer({ uri: url }, { updateInterval: 500, keepAudioSessionActive: true });
       let lastEvent: PlayerEvent | null = null;
       return {
         play: () => player.play(),
