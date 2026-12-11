@@ -389,8 +389,13 @@ class Smoke:
         target = max(0, duration - 4)
         left, top, right, bottom = rectangle
         width = max(1, right - left)
-        start_x = left + max(3, min(width - 3, round(width * current / duration)))
-        end_x = left + max(3, min(width - 3, round(width * target / duration)))
+        # React Native Slider's accessibility bounds include thumb padding.
+        # Map the audio fraction to the visible track, not the outer view edge.
+        thumb_inset = max(8, round(width * 0.045))
+        track_left, track_right = left + thumb_inset, right - thumb_inset
+        track_width = max(1, track_right - track_left)
+        start_x = track_left + round(track_width * current / duration)
+        end_x = track_left + round(track_width * target / duration)
         center_y = (top + bottom) // 2
         self.command("shell", "input", "swipe", str(start_x), str(center_y), str(end_x), str(center_y), "600")
 
