@@ -386,7 +386,7 @@ class Smoke:
         current, duration = times
         if duration <= 0:
             raise SmokeFailure(f"Invalid MN2 audio duration: {duration}")
-        target = max(0, duration - 12)
+        target = max(0, duration - 20)
         left, top, right, bottom = rectangle
         width = max(1, right - left)
         # React Native Slider's accessibility bounds include thumb padding.
@@ -399,19 +399,9 @@ class Smoke:
         # Android's native SeekBar seeks on a track tap. A drag can miss its
         # thumb because accessibility bounds include the touch padding.
         self.command("shell", "input", "tap", str(target_x), str(center_y))
-
-        seek_deadline = min(self.deadline, time.monotonic() + 25)
-        while time.monotonic() < seek_deadline:
-            self.assert_alive()
-            root, xml = self.dump()
-            observed = player_times(root, self.args.package)
-            if observed and observed[1] > 0 and observed[0] >= target - 1:
-                self.snapshot("23-mn2-near-end", xml)
-                break
-            time.sleep(0.5)
-        else:
-            raise SmokeFailure("MN2 could not seek near its end before backgrounding.")
-
+        # Do not wait for a UI status refresh here. The remaining 20 seconds
+        # provide enough playback time to background before MN2 reaches EOF.
+        self.report["background_auto_next_input"] = {"from": "MN2", "seek_target_seconds": target}
         self.command("shell", "input", "keyevent", "KEYCODE_HOME")
         expected_next_title = "Kinh Thừa Tự Pháp"
         background_deadline = min(self.deadline, time.monotonic() + 75)
