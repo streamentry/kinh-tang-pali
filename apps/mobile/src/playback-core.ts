@@ -51,6 +51,7 @@ export interface PlaybackPlatform {
   createPlayer(url: string, remainingParts?: AudioPart[]): PlayerPort;
 }
 interface Session {
+  track: NativeTrack;
   player: PlayerPort;
   unsubscribe: () => void;
   partIndex: number;
@@ -84,6 +85,10 @@ export class PlaybackController {
   };
   private listeners = new Set<() => void>();
   private session: Session | null = null;
+  /** Keep a completed native player alive until its replacement has started.
+   * Releasing the last background player at EOF can stop the OS audio session
+   * before JavaScript has finished preparing the next queued sutta. */
+  private retiringSessions: Session[] = [];
   private queue: NativeTrack[] = [];
   private history: NativeTrack[] = [];
   private autoNext = true;
@@ -126,17 +131,27 @@ export class PlaybackController {
     for (const listener of this.listeners) listener();
   }
 
+  private disposeSession(session: Session, clearLockScreen: boolean) {
+    if (session.timeout) clearTimeout(session.timeout);
+    session.unsubscribe();
+    try { session.player.pause(); } catch { /* Native process may already be gone. */ }
+    if (clearLockScreen) {
+      try { session.player.setLockScreen(false, session.track); }
+      catch { /* Releasing the player still has to happen. */ }
+    }
+    try { session.player.dispose(); } catch { /* Already released by the native process. */ }
+  }
+
+  private releaseRetiringSessions() {
+    const sessions = this.retiringSessions.splice(0);
+    for (const session of sessions) this.disposeSession(session, false);
+  }
+
   private release() {
     const previous = this.session;
     this.session = null; // Invalidate callbacks before invoking native methods.
-    if (!previous) return;
-    if (previous.timeout) clearTimeout(previous.timeout);
-    previous.unsubscribe();
-    try { previous.player.pause(); } catch { /* Native process may already be gone. */ }
-    try {
-      if (this.snapshot.track) previous.player.setLockScreen(false, this.snapshot.track);
-    } catch { /* Releasing the player still has to happen. */ }
-    try { previous.player.dispose(); } catch { /* Already released by the native process. */ }
+    if (previous) this.disposeSession(previous, true);
+    this.releaseRetiringSessions();
   }
 
   private fail(error: unknown, message = 'Không phát được audio. Hãy kiểm tra kết nối rồi thử lại.') {
@@ -255,8 +270,17 @@ export class PlaybackController {
     this.load(track, position, true);
   };
 
-  private load(track: NativeTrack, seconds: number, desiredPlaying: boolean) {
-    this.release();
+  private load(track: NativeTrack, seconds: number, desiredPlaying: boolean, handoff = false) {
+    const previous = this.session;
+    if (handoff && previous) {
+      this.session = null; // Stop accepting events while retaining the ended player.
+      if (previous.timeout) clearTimeout(previous.timeout);
+      previous.timeout = null;
+      previous.unsubscribe();
+      this.retiringSessions.push(previous);
+    } else {
+      this.release();
+    }
     const parts = partsOf(track);
     const location = locatePart(parts, seconds);
     const offset = parts.slice(0, location.index).reduce((sum, part) => sum + part.duration_seconds, 0);
@@ -270,7 +294,7 @@ export class PlaybackController {
       const nativeMultipart = Boolean(this.platform.supportsNativeMultipart && remainingParts.length > 1);
       const player = this.platform.createPlayer(parts[location.index].url, nativeMultipart ? remainingParts : undefined);
       const session: Session = {
-        player, unsubscribe: () => {}, partIndex: location.index, nativeMultipart, offset, target: location.time,
+        track, player, unsubscribe: () => {}, partIndex: location.index, nativeMultipart, offset, target: location.time,
         prepared: false, restoring: false, ready: false, confirmedPosition: false, restoredAt: 0,
         desiredPlaying, timeout: null,
       };
@@ -321,14 +345,14 @@ export class PlaybackController {
         const nextPosition = session.offset + parts[session.partIndex].duration_seconds;
         this.update({ position: nextPosition, playing: false });
         this.flush();
-        this.load(track, nextPosition, resume);
+        this.load(track, nextPosition, resume, true);
       } else {
         this.update({ position: status.duration, playing: false, loading: false, completed: true });
         this.flush();
         const next = resume && this.autoNext ? this.queue.shift() : undefined;
         if (next) {
           this.remember(track);
-          this.load(next, next.version.start_seconds, true);
+          this.load(next, next.version.start_seconds, true, true);
         }
         else this.release(); // Remove a dead lock-screen Play action at EOF.
       }
@@ -346,6 +370,7 @@ export class PlaybackController {
     }
     this.update({ position, playing: event.playing, loading: event.isBuffering,
       completed: status.completed && position >= status.duration - 0.01 });
+    if (event.playing) this.releaseRetiringSessions();
     if (event.playing && !status.playing) {
       // iOS may resume an interrupted individual AVPlayer using play(), which
       // restores 1x. Reapply the reader's chosen speed after native resumption.
@@ -370,6 +395,7 @@ export class PlaybackController {
       this.update({ position: session.offset + session.target, loading: false });
       this.flush();
       if (session.desiredPlaying) this.resume();
+      else this.releaseRetiringSessions();
     } catch (error) { if (this.session === session) this.fail(error); }
   }
 

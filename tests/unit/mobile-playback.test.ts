@@ -204,6 +204,31 @@ test('auto-next is a persistent preference and can resume a queued playlist afte
   assert.equal(new ProgressStore(backend).getAutoNext(), true);
 });
 
+test('auto-next retains the ended native player until the next queued player starts', async t => {
+  const { controller, players } = harness(); t.after(controller.dispose);
+  const first = track('mn1'), next = track('mn2');
+  controller.playTrack(first, undefined, [next]); await load(players[0]);
+
+  players[0].emit({ currentTime: 120, playing: false, didJustFinish: true });
+  assert.equal(controller.getSnapshot().track?.uid, 'mn2');
+  assert.equal(players.length, 2);
+  assert.equal(players[0].disposed, false, 'the ended player must bridge the background audio-session handoff');
+
+  await load(players[1]);
+  assert.equal(players[1].playCalls, 1);
+  assert.equal(players[0].disposed, true, 'release the prior player after the next one is running');
+});
+
+test('a failed auto-next load releases both the new and retained native players', async t => {
+  const { controller, players } = harness(); t.after(controller.dispose);
+  controller.playTrack(track('mn1'), undefined, [track('mn2')]); await load(players[0]);
+  players[0].emit({ currentTime: 120, playing: false, didJustFinish: true });
+  assert.equal(players[0].disposed, false);
+  players[1].emit({ error: 'Network failure' });
+  assert.equal(players[0].disposed, true);
+  assert.equal(players[1].disposed, true);
+});
+
 test('English native queue keeps the selected translation through auto-next', async t => {
   const { controller, players } = harness(); t.after(controller.dispose);
   const withEnglish = (uid: string) => {

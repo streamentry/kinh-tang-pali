@@ -2,7 +2,7 @@
 # Build a distribution-signed App Store .ipa on this Mac.
 #
 #   source ~/.config/kinh-tang-pali/store.env   # ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH
-#   APP_BUILD_NUMBER=2 scripts/release-ios.sh
+#   APP_BUILD_NUMBER=6 scripts/release-ios.sh
 #
 # The archive is signed by Xcode's automatic development signing (team from app.config.ts),
 # authenticated with the App Store Connect API key; the export re-signs it with the
