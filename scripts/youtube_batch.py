@@ -22,11 +22,13 @@ ALLOWED_COVER_LICENSES = {"CC0-1.0", "PD", "CC-BY-1.0", "CC-BY-2.0", "CC-BY-2.5"
 EDITOR_DECISION = {
     "id": "youtube-all-registered-audio-2026-12-06",
     "date": "2026-12-06",
-    "basis": "Explicit user/editor instruction to publish all currently registered Vietnamese and English audio to YouTube.",
-    "limit": "Internal project authorization only; it does not change source license declarations or constitute written permission from third-party rights holders.",
+    "basis": "Explicit user/editor instruction to publish all currently registered Vietnamese and English audio on YouTube and the later request to publish it as Creative Commons.",
+    "youtube_license": "creativeCommon",
+    "limit": "The YouTube Creative Commons Attribution setting applies to the video compilation only; source licenses and required credits remain separate.",
 }
 DAILY_UPLOAD_CAP = 25
 PACIFIC = ZoneInfo("America/Los_Angeles")
+YOUTUBE_VIDEO_LICENSE = "creativeCommon"
 
 
 def now():
@@ -93,7 +95,7 @@ def rights_record(track, render, channel_id):
         "text_basis": source_basis(track),
         "image_basis": artwork,
         "editor": EDITOR_DECISION,
-        "youtube_license": "youtube",
+        "youtube_license": YOUTUBE_VIDEO_LICENSE,
         "made_for_kids": track["edition"] == "children",
         "synthetic_disclosure": True,
     }
@@ -330,6 +332,7 @@ def main():
                 "registered_parts": len(track["parts"]),
                 "registered_bytes": sum(p["bytes"] for p in track["parts"]),
                 "artwork_plan": cover_status(track)[0],
+                "youtube_license": YOUTUBE_VIDEO_LICENSE,
                 "source_kinds": track["sourceKinds"],
                 "text_rights_note": source_basis(track),
                 "review_status": track.get("reviewStatus", "pending"),

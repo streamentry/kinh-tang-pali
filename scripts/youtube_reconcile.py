@@ -100,6 +100,7 @@ def main():
             "playlist_id": pid, "playlist_item_id": item_id,
             "made_for_kids": rights_record.get("made_for_kids"),
             "synthetic_disclosure_submitted": rights_record.get("synthetic_disclosure") is True,
+            "youtube_license": rights_record.get("youtube_license"),
         }
         local[key] = {"state": state, "track": track, "folder": folder}
         group_key = f"{track['collection']}/{track['edition']}"
@@ -132,6 +133,8 @@ def main():
             "description_ok": snippet.get("description") == expected["description"],
             "processing": processing,
             "video_visibility": status.get("privacyStatus"),
+            "youtube_license": status.get("license"),
+            "license_ok": status.get("license") == expected["youtube_license"],
             "made_for_kids": status.get("selfDeclaredMadeForKids"),
             "thumbnail_present": bool(snippet.get("thumbnails")),
             "synthetic_disclosure_submitted": expected["synthetic_disclosure_submitted"],
@@ -139,6 +142,7 @@ def main():
         video_checks.append(check)
         if (not check["channel_ok"] or not check["title_ok"] or not check["description_ok"]
                 or processing != "succeeded" or status.get("privacyStatus") != "public"
+                or not check["license_ok"]
                 or status.get("selfDeclaredMadeForKids") is not expected["made_for_kids"]
                 or not check["thumbnail_present"]):
             errors.append(f"{expected['key']}: YouTube video readback differs from expected metadata/state")
