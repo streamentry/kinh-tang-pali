@@ -8,7 +8,7 @@ The editor's instruction to publish the recordings as Creative Commons applies t
 
 The uploader sets the license on insert, preserves it during visibility updates, and confirms it in the final API readback before removing the local MP4 and thumbnail. The status update preserves the existing embed, public-stats, audience, synthetic-content, and scheduled-publication fields. Human listening and spoken-content review remain pending.
 
-All 100 currently public videos now have a verified `creativeCommon` setting. Seventy-five were originally uploaded under YouTube Standard; four had already been migrated, and the remaining 71 were updated in three sequential metadata-only passes (25, 25, and 21). Each update preserved public visibility and the prior audience and synthetic-content settings. No media was reuploaded. The migration report is in ignored `audio/youtube/license-migration.json`.
+As of Dec 9, all 100 public videos had a verified `creativeCommon` setting. Seventy-five were originally uploaded under YouTube Standard; four had already been migrated, and the remaining 71 were updated in three sequential metadata-only passes (25, 25, and 21). Each update preserved public visibility and the prior audience and synthetic-content settings. No media was reuploaded. The migration report is in ignored `audio/youtube/license-migration.json`.
 
 ## Rollout evidence — 2026-12-07
 
@@ -75,6 +75,18 @@ One hundred videos are public and reconciled. The fourth 25-video quota-day batc
 - The next plan contains 25 tracks for Pacific quota date 2026-12-10, with reset at 2026-12-10 08:00 UTC. Keep the 25-video/day cap because project quota usage could not be read and a higher limit has not been validated. A guarded one-batch waiter is active and will recheck the date, rights, ledger, and cap at reset.
 - At 25 videos per day, the 11,297 remaining tracks require at least 452 quota days, excluding future OAuth interruptions or other platform limits.
 - Human audio-content review remains pending. API reconciliation proves metadata, processing, playlist placement, license state, and media cleanup; it does not prove spoken-content accuracy or human listening approval.
+
+## Rollout evidence — 2026-12-10
+
+One hundred twenty-five videos are public and reconciled. The fifth 25-video quota-day batch took the ledger from 100 to 125 and published 20 Vietnamese tracks and 5 English tracks in order: DN 20 standard and English; all five editions for DN 21–24; and DN 25 children's, adult, and older-adult editions.
+
+- The index records 125 public videos, all with `creativeCommon`, successful processing, public playlist placement, verified thumbnails, and removed local renders. The local API reconciliation passed for 125 videos, 7 playlists, 125 playlist items, and 27 sutta pages with no errors.
+- A fresh filesystem audit compared all 125 progress records with the reconciled index and found no local `video.mp4` or `thumbnail.jpg` in any published track folder. It did not remove or alter queued renders.
+- Website PR [#2226](https://github.com/streamentry/kinh-tang-pali/pull/2226) merged at `6e50c2d8585b69db963fb249a85b91a6126b1d3a`; both exact-head CI runs passed. Matching Pages run [48570250799](https://github.com/streamentry/kinh-tang-pali/actions/runs/48570250799) succeeded. A live DN 1 page check found all five edition links.
+- The next plan contains 25 tracks for Pacific quota date 2026-12-11, with reset at 2026-12-11 08:00 UTC and no text-rights holds. Keep the 25-video/day cap; a higher quota has not been verified.
+- The reconciled index now has 11,272 tracks remaining. At 25 per quota day, that requires at least 451 days, excluding OAuth interruptions, platform limits, and other failures.
+- PR #2232 reintroduced an older 100-record index on main while the channel had 150 reconciled public videos. This branch restores the 150-record index from the verified #2228 publication. No videos are reuploaded; verify the current Pages deployment after this repair merges.
+- Human audio-content review remains pending. Technical upload, API readback, render cleanup, and website link checks do not establish human review of the spoken content.
 
 ## Rollout evidence — 2026-12-11
 
@@ -174,7 +186,11 @@ Keep descriptions specific to the text, using a published synopsis if one exists
 
 Google's current default is 100 `videos.insert` calls/day, plus 10,000 units/day for other methods. `thumbnails.set`, `playlistItems.insert`, and `videos.update` each cost 50 units, so the current private-then-public workflow uses about 150 write units per track plus read calls. Start at 25 videos/day (about 3,750 write units plus reads); 11,397 tracks take at least 456 days at that rate. A later increase to 50/day would use about 7,500 write units plus reads and take at least 228 days, if the actual project and channel limits allow it. Check Cloud quota usage before increasing. [Quota calculator](https://developers.google.com/youtube/data/determine_quota_cost) · [Audits and quota](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits) · [API revision history](https://developers.google.com/youtube/data/revision_history) · [Channel upload limits](https://support.google.com/youtube/answer/10383400) · [Long video limits](https://support.google.com/youtube/answer/71673)
 
-Google's OAuth documentation says refresh tokens issued to an External app in Testing expire after seven days for scopes beyond basic profile access. This project uses the YouTube write scope. A read-only refresh using the existing test-user token succeeded on 2026-12-08 at 09:50 UTC, and `channels.list(mine=true)` confirmed the configured channel. The OAuth client JSON is present in Downloads. The batch runner must stop on refresh failure and wait for renewed OAuth; it must not retry uploads with another identity. [OAuth token lifetime](https://developers.google.com/identity/protocols/oauth2)
+Google's OAuth documentation says refresh tokens issued to an External app in Testing expire after seven days for scopes beyond basic profile access. This project uses the YouTube write scope. Read-only refreshes using the existing test-user token succeeded on 2026-12-08 at 09:50 UTC and again on 2026-12-10; `channels.list(mine=true)` confirmed the configured channel on both checks. The OAuth client JSON is present in Downloads. The batch runner must stop on refresh failure and wait for renewed OAuth; it must not retry uploads with another identity. [OAuth token lifetime](https://developers.google.com/identity/protocols/oauth2)
+
+**OAuth continuity check, 2026-12-10:** the ignored `audio/youtube/oauth-token.json` has no expiry or issue-time field; its filesystem modification time is 2026-12-06 12:52 UTC. If that approximates the original consent time, a seven-day cutoff would be near 2026-12-13 12:52 UTC. This is only a planning estimate, not proof of token expiry. The Dec 11 batch can proceed only if the normal refresh succeeds. Before later quota windows, renew consent if Google rejects refresh, or make a separately reviewed OAuth production configuration decision. Do not change Cloud Console status or scopes automatically.
+
+Google also documents Personal mode for a single-account app. It avoids the Testing-mode seven-day refresh-token expiry, but requires a new Personal-mode project/client; an existing External project cannot be converted, and only the Google Account that creates the Personal-mode project can authorize it. See [Personal mode setup](https://support.google.com/cloud/answer/15544987) and [app audience settings](https://support.google.com/cloud/answer/15549945?hl=en). Consider this only if that account controls the target YouTube channel; after any approved reauthorization, verify `channels.list(mine=true)` matches the configured channel before resuming uploads. No new project, client, or Cloud setting has been changed.
 
 ## 6. Rollout and finish criteria
 
