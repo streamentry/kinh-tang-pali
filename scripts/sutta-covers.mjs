@@ -42,6 +42,16 @@ export function normaliseLicence(shortName = '') {
 
 function problems(covers = registry.covers) {
   const found = [];
+  const previews = registry.buildPreviews;
+  const validWidths = (widths) => Array.isArray(widths) && widths.length > 0
+    && widths.every((width) => Number.isInteger(width) && width > 0 && width <= derivative.maxWidth);
+  if (!previews || previews.version !== 1 || previews.mastheadFormat !== 'jpeg' || previews.thumbnailFormat !== 'webp'
+      || !validWidths(previews.mastheadWidths) || !validWidths(previews.thumbnailWidths)
+      || !Number.isInteger(previews.mastheadQuality) || previews.mastheadQuality < 1 || previews.mastheadQuality > 100
+      || !Number.isInteger(previews.thumbnailQuality) || previews.thumbnailQuality < 1 || previews.thumbnailQuality > 100
+      || !Number.isSafeInteger(previews.maxOutputBytes) || previews.maxOutputBytes < 1) {
+    found.push('buildPreviews must pin version, formats, widths, qualities, and a positive output byte budget');
+  }
   const seenUid = new Set();
   const seenCollectionByFile = new Map();
   const primaryByFile = new Map();
@@ -66,7 +76,7 @@ function problems(covers = registry.covers) {
     if (!LICENCE.test(cover.license)) found.push(`${where}: licence ${cover.license} is not allowed`);
     if (cover.license.startsWith('CC-BY') && !cover.author) found.push(`${where}: ${cover.license} needs an author`);
     if (cover.license !== 'PD' && !cover.licenseUrl) found.push(`${where}: licence URL missing`);
-    for (const key of ['sourcePage', 'sourceUrl', 'originalSha1', 'titleVi', 'altVi', 'asset', 'sha256']) {
+    for (const key of ['sourcePage', 'sourceUrl', 'originalSha1', 'titleVi', 'altVi', 'asset', 'sha256', 'assetWidth', 'assetHeight']) {
       if (!cover[key]) found.push(`${where}: ${key} missing`);
     }
     if (!cover.sourcePage?.startsWith('https://commons.wikimedia.org/wiki/File:')) found.push(`${where}: source page is not a Commons file page`);

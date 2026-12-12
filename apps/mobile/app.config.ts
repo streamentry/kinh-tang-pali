@@ -59,13 +59,14 @@ const config: ExpoConfig = {
   android: {
     package: applicationId,
     versionCode: buildNumber,
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: color('accent') },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: color('paper') },
     blockedPermissions: ['android.permission.RECORD_AUDIO'],
   },
   plugins: [
     ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: true, enableBackgroundRecording: false }],
     'expo-sqlite',
     'expo-sharing',
+    'expo-status-bar',
     ['expo-build-properties', { android: { usesCleartextTraffic: localHttp } }],
     ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 96, backgroundColor: color('paper') }],
   ],

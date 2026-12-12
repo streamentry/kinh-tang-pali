@@ -72,7 +72,7 @@ function nativePlatform(): PlaybackPlatform {
           dispose: () => playlist.release(),
         };
       }
-      const player = createAudioPlayer({ uri: url }, { updateInterval: 500 });
+      const player = createAudioPlayer({ uri: url }, { updateInterval: 500, keepAudioSessionActive: true });
       let lastEvent: PlayerEvent | null = null;
       return {
         play: () => player.play(),
@@ -121,11 +121,14 @@ export function usePlayback(store: ProgressStore | null) {
     pause: controller.pause,
     stop: controller.stop,
     stopAfterCurrent: controller.stopAfterCurrent,
+    setAutoNext: controller.setAutoNext,
     toggle: controller.toggle,
     retry: controller.retry,
     retrySaves: controller.retrySaves,
     seek: controller.seek,
     skip: controller.skip,
+    nextTrack: controller.nextTrack,
+    previousTrack: controller.previousTrack,
     setRate: controller.setRate,
     flush: controller.flush,
   };

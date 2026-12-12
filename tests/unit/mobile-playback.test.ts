@@ -145,6 +145,88 @@ test('finishing a queue item saves completion and starts the next item at its de
   assert.equal(controller.getSnapshot().track?.uid, 'mn2');
   assert.equal(controller.getSnapshot().status.position, next.version.start_seconds);
   assert.equal(controller.getSnapshot().status.queueRemaining, 0);
+  assert.equal(controller.getSnapshot().status.previousAvailable, true);
+  assert.equal(controller.previousTrack(), true);
+  await load(players[2]);
+  assert.equal(controller.getSnapshot().track?.uid, 'mn1');
+  assert.equal(controller.getSnapshot().status.position, first.version.start_seconds);
+});
+
+test('manual next and previous keep queue order and save per-track listening progress', async t => {
+  const { controller, players, store } = harness(); t.after(controller.dispose);
+  const previous = track('mn1'), current = track('mn2'), next = track('mn3');
+  controller.playTrack(current, undefined, [next], [previous]); await load(players[0]);
+  assert.equal(controller.getSnapshot().status.previousAvailable, true);
+  assert.equal(controller.getSnapshot().status.queueRemaining, 1);
+
+  players[0].emit({ currentTime: 46, playing: true });
+  assert.equal(controller.nextTrack(), true);
+  await load(players[1]);
+  assert.equal(store.getListening(current)?.position, 46);
+  assert.equal(controller.getSnapshot().track?.uid, 'mn3');
+  assert.equal(controller.getSnapshot().status.queueRemaining, 0);
+  assert.equal(controller.getSnapshot().status.previousAvailable, true);
+
+  assert.equal(controller.previousTrack(), true);
+  await load(players[2]);
+  assert.equal(controller.getSnapshot().track?.uid, 'mn2');
+  assert.equal(controller.getSnapshot().status.position, 46);
+  assert.equal(controller.getSnapshot().status.queueRemaining, 1);
+  assert.equal(store.listListenings().length, 2);
+
+  assert.equal(controller.previousTrack(), true);
+  await load(players[3]);
+  assert.equal(controller.getSnapshot().track?.uid, 'mn1');
+  assert.equal(controller.getSnapshot().status.previousAvailable, false);
+  assert.equal(controller.getSnapshot().status.queueRemaining, 2);
+  assert.equal(controller.previousTrack(), false);
+  assert.equal(controller.nextTrack(), true);
+  await load(players[4]);
+  assert.equal(controller.getSnapshot().track?.uid, 'mn2');
+});
+
+test('auto-next is a persistent preference and can resume a queued playlist after the current item ends', async t => {
+  const { controller, players, store, backend } = harness(); t.after(controller.dispose);
+  const first = track('mn1'), next = track('mn2');
+  controller.setAutoNext(false);
+  assert.equal(store.getAutoNext(), false);
+  controller.playTrack(first, undefined, [next]); await load(players[0]);
+  players[0].emit({ currentTime: 120, didJustFinish: true, playing: false });
+  assert.equal(controller.getSnapshot().track?.uid, 'mn1');
+  assert.equal(controller.getSnapshot().status.completed, true);
+  assert.equal(controller.getSnapshot().status.queueRemaining, 1);
+  assert.equal(players.length, 1);
+
+  controller.setAutoNext(true);
+  await load(players[1]);
+  assert.equal(controller.getSnapshot().track?.uid, 'mn2');
+  assert.equal(controller.getSnapshot().status.autoNext, true);
+  assert.equal(new ProgressStore(backend).getAutoNext(), true);
+});
+
+test('auto-next retains the ended native player until the next queued player starts', async t => {
+  const { controller, players } = harness(); t.after(controller.dispose);
+  const first = track('mn1'), next = track('mn2');
+  controller.playTrack(first, undefined, [next]); await load(players[0]);
+
+  players[0].emit({ currentTime: 120, playing: false, didJustFinish: true });
+  assert.equal(controller.getSnapshot().track?.uid, 'mn2');
+  assert.equal(players.length, 2);
+  assert.equal(players[0].disposed, false, 'the ended player must bridge the background audio-session handoff');
+
+  await load(players[1]);
+  assert.equal(players[1].playCalls, 1);
+  assert.equal(players[0].disposed, true, 'release the prior player after the next one is running');
+});
+
+test('a failed auto-next load releases both the new and retained native players', async t => {
+  const { controller, players } = harness(); t.after(controller.dispose);
+  controller.playTrack(track('mn1'), undefined, [track('mn2')]); await load(players[0]);
+  players[0].emit({ currentTime: 120, playing: false, didJustFinish: true });
+  assert.equal(players[0].disposed, false);
+  players[1].emit({ error: 'Network failure' });
+  assert.equal(players[0].disposed, true);
+  assert.equal(players[1].disposed, true);
 });
 
 test('English native queue keeps the selected translation through auto-next', async t => {

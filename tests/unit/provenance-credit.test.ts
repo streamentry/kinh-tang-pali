@@ -122,11 +122,21 @@ test('a credit never credits a reference translation to the project', () => {
   );
 });
 
-test('a third-party edition is never shown as freely reusable', () => {
-  for (const edition of lock.referenceEditions) {
-    if (edition.license.group !== 'third-party') continue;
-    assert.notEqual(edition.license.spdx, 'CC0-1.0', `${edition.translator} claims CC0`);
-  }
+test('the pinned Sujato translation has a separate upstream CC0 license and remains credited', () => {
+  const edition = lock.referenceEditions.find((row) => row.path === 'translation/en/sujato');
+  assert.ok(edition);
+  assert.equal(edition.license.group, 'third-party');
+  assert.equal(edition.license.spdx, 'CC0-1.0');
+  assert.equal(edition.license.attributionRequired, false);
+  assert.equal(edition.license.statementFrom,
+    `https://github.com/suttacentral/bilara-data/blob/${lock.commit}/LICENSE.md#L3`);
+  assert.equal(edition.license.statementBlobSha, 'c155eef42a6314444acc74b0df4ce894f70ef730');
+  assert.match(edition.license.basis, /all translations created in Bilara and supported by SuttaCentral/);
+  const provenance = provenanceForLayer(storeLayer('english-sujato'));
+  assert.equal(provenance.author, 'Bhikkhu Sujato');
+  assert.equal(provenance.distributor, 'SuttaCentral');
+  assert.match(creditForLayer(storeLayer('english-sujato')), /^Bhikkhu Sujato — lấy từ SuttaCentral/);
+  assert.ok(!/our project.*CC0/i.test(edition.license.basis));
 });
 
 test('a text with no Vietnamese reference says so instead of crediting nobody', () => {

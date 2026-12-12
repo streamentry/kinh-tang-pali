@@ -9,7 +9,7 @@ import {
   type ReadingPosition,
 } from '../../../src/lib/native/protocol';
 
-export type RecordKind = 'reading' | 'listening' | 'bookmark';
+export type RecordKind = 'reading' | 'listening' | 'bookmark' | 'preference';
 
 /** The native adapter commits one record atomically; no asynchronous write queue
  * can race a newer position or be abandoned when the app enters the background. */
@@ -97,6 +97,22 @@ function parse<T>(value: string, validate: (input: unknown) => input is T): T {
 
 export class ProgressStore {
   constructor(private backend: ProgressBackend, private now: () => number = Date.now) {}
+
+  getAutoNext(): boolean {
+    const value = this.backend.get('preference', 'auto-next');
+    if (value === null) return true;
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof parsed !== 'boolean') throw new Error('Invalid auto-next preference');
+      return parsed;
+    } catch (cause) {
+      throw new ProgressStorageError('Không đọc được cài đặt tự chuyển bài. Dữ liệu gốc vẫn được giữ lại.', { cause });
+    }
+  }
+
+  setAutoNext(enabled: boolean): void {
+    this.backend.put('preference', 'auto-next', JSON.stringify(enabled), this.now());
+  }
 
   private key(pageUrl: string) {
     try { return normalizePageUrl(pageUrl); }

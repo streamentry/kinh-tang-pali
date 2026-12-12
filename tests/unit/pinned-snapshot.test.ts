@@ -80,13 +80,16 @@ test('every pinned edition declares how it may be reused', () => {
       ['public-domain', 'suttacentral', 'third-party'].includes(edition.license.group),
       `${edition.path}: unknown licence group '${edition.license.group}'`,
     );
-    if (edition.license.group === 'third-party') {
-      assert.notEqual(
-        edition.license.spdx,
-        'CC0-1.0',
-        `${edition.path}: a third-party translation must not be recorded as CC0`,
-      );
-      assert.ok(edition.license.attributionRequired, `${edition.path}: third-party reuse must be attributed`);
+    if (edition.license.group === 'third-party' && edition.license.spdx === 'CC0-1.0') {
+      assert.equal(edition.path, 'translation/en/sujato', 'only the specifically evidenced Bilara edition is CC0');
+      assert.equal(edition.license.statementFrom,
+        `https://github.com/suttacentral/bilara-data/blob/${lock.commit}/LICENSE.md#L3`);
+      assert.equal(edition.license.statementBlobSha, 'c155eef42a6314444acc74b0df4ce894f70ef730');
+      assert.ok(edition.license.statementFrom.includes(lock.commit));
+      assert.match(edition.license.basis, /all translations created in Bilara and supported by SuttaCentral/);
+      assert.equal(edition.license.attributionRequired, false, 'CC0 does not require attribution');
+    } else if (edition.license.group === 'third-party') {
+      assert.ok(edition.license.attributionRequired, `${edition.path}: this unasserted reuse is attributed`);
     }
   }
 });

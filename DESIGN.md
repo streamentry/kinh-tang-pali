@@ -57,9 +57,11 @@ kinh văn, nguồn, giấy phép và lịch sử chất lượng có mặt trong
 | Tệp | Trách nhiệm |
 | --- | --- |
 | `source/design-tokens.json` | Giá trị chuẩn duy nhất của màu, khoảng cách, radius, font, measure, duration |
-| `source/brand-mark.json` | Hình học dấu Pāli Folio và tên token dùng cho logo / favicon |
+| `source/brand-mark.json` | Asset hình Buddha đã sinh, SHA-256, token màu và tỷ lệ dùng cho logo / favicon |
+| `source/brand-mark-buddha.png` | Hình silhouette trong suốt, nguồn chung cho web và app |
 | `scripts/brand-assets.mjs` | Sinh SVG, ICO, PNG và Apple touch icon; kiểm nguồn / hash raster |
-| `src/components/BrandMark.astro` | Dấu SVG chung trong header và footer, dùng `currentColor` |
+| `public/logo-mark.png` | Bản 512px trong suốt dùng ở header và footer |
+| `src/components/BrandMark.astro` | Dấu chung trong header và footer, đường dẫn theo base của site |
 | `scripts/design-tokens.mjs` | Sinh CSS và kiểm sự đồng nhất với registry |
 | `public/styles/tokens.css` | CSS sinh tự động; không chỉnh tay |
 | `public/styles/fonts.css` | Font tự lưu trữ và unicode range |
@@ -69,7 +71,9 @@ kinh văn, nguồn, giấy phép và lịch sử chất lượng có mặt trong
 | `src/assets/home/` | Bản hình gốc đã kiểm tra, tối ưu WebP responsive qua `HomeImage.astro` |
 | `source/sutta-covers.json` | Ảnh bìa bài kinh: tệp Commons, tác giả, giấy phép, SHA-1 bản gốc, SHA-256 bản lưu, chú thích, alt, điểm lấy nét |
 | `scripts/sutta-covers.mjs` | Tải ảnh bìa, đối chiếu lại giấy phép và SHA-1 với Commons, sinh WebP 1600px; `--check` chạy trong `design:check` |
-| `src/assets/covers/` | Bản WebP đã kiểm của từng ảnh bìa; Astro sinh biến thể 800 và 1120px khi cần; ảnh gốc đã kiểm (tối đa 1600px) là biến thể lớn nhất, ảnh thu nhỏ dùng chung 144 và 240px |
+| `scripts/generate-cover-previews.mjs` | Tạo preview JPEG/WebP responsive từ ảnh bìa đã kiểm; sinh trong thư mục public bị ignore và chặn vượt ngân sách |
+| `scripts/check-cover-preview-build.mjs` | Xác minh mọi preview được đóng gói, đúng SHA, không kèm ảnh nguồn, và nằm trong ngân sách |
+| `src/assets/covers/` | Bản WebP đã kiểm của từng ảnh bìa (tối đa 1600px); chỉ dùng làm nguồn build, không bundle bản gốc vào Pages |
 | `src/components/SuttaMasthead.astro` | Ảnh bìa, tiêu đề, tên Pāli, dòng thông tin của trang đọc |
 | `src/components/SuttaNeighbours.astro` | Bài trước / bài tiếp ở cuối trang đọc, kèm ảnh bìa thu nhỏ |
 | `public/fonts/` | WOFF2 cùng giấy phép SIL OFL và provenance phiên bản |
@@ -78,11 +82,13 @@ Sửa registry → `npm run design:generate` → `npm run design:check`.
 CI kiểm generated CSS khớp byte-for-byte. Mọi component dùng semantic token;
 không viết hex, font stack hoặc palette riêng vào style cục bộ. Không chồng một
 stylesheet “v2 overrides” lên kiểu cũ. Sửa component tại nguồn chung.
-Logo là **Pāli Folio**: chữ P serif tự vẽ, tách gáy và phần trang bằng một khe trắng.
-Tên đầy đủ vẫn là chữ Noto Serif thật, giữ đủ dấu Việt/Pāli. Favicon dùng cùng hình
-học, đảo sang trắng trên xanh trầm; có SVG, ICO 16/32px, PNG 32px và Apple touch icon
-180px. Không là biểu tượng tôn giáo hay dấu hiệu chứng nhận. `design:generate` sinh
-cả token lẫn bộ nhận diện; `design:check` chặn SVG hoặc nguồn/hash raster lệch registry.
+Logo là silhouette Đức Phật ngồi thiền do ImageGen tạo riêng cho dự án. Đây là dấu
+nhận diện hiện đại, không phải ảnh lịch sử, biểu tượng cổ hay dấu chứng nhận. Giữ
+hình đơn sắc theo token accent trên nền giấy; không thêm hào quang, chữ, texture hoặc
+chi tiết nghi lễ. Tên đầy đủ vẫn dùng chữ Noto Serif thật, giữ đủ dấu Việt/Pāli.
+Favicon dùng cùng hình trên nền giấy; có SVG, ICO 16/32px, PNG 32px và Apple touch
+icon 180px. `design:generate` sinh cả token lẫn bộ nhận diện; `design:check` kiểm
+asset nguồn, hash và mọi raster theo registry.
 Chi tiết cách dùng tại [`docs/brand.md`](docs/brand.md).
 
 ## 4. Token và màu
@@ -190,7 +196,11 @@ không khí tĩnh lặng, trang nghiêm — có định có tuệ — chứ khô
   Commons. Không chỉnh màu, không filter, không ghép, không phủ chữ lên ảnh. Ảnh được cắt khung
   rộng bằng `object-fit` với điểm lấy nét `focus`; bản gốc đủ khung vẫn mở được từ chú thích.
 - Tác giả và giấy phép in ngay dưới ảnh, và trang Nguồn liệt kê đủ từ registry.
-- Bố cục: ảnh 21:9 trên desktop, 16:9 dưới 1100px, 3:2 tràn lề trên điện thoại. Trên màn rộng,
+- Bố cục: ảnh 21:9 trên desktop, 16:9 dưới 1100px, 3:2 tràn lề trên điện thoại. Trang đọc và
+  `og:image` dùng chung preview JPEG 480/960px; mục lục dùng WebP 144/240px.
+  Chiều rộng và quality nằm trong `source/sutta-covers.json`. Preview được tạo từ ảnh nguồn đã kiểm
+  ở build time; Pages chỉ chứa preview, không chứa toàn bộ ảnh nguồn 1600px.
+  Trên màn rộng,
   thẻ tiêu đề nền giấy chồng lên mép dưới ảnh — lớp chồng thay cho shadow hay gradient; chữ
   luôn nằm trên nền giấy nên contrast không phụ thuộc ảnh. Ảnh bìa tải ưu tiên (LCP),
   ảnh thu nhỏ ở mục lục và bài liền kề lazy-load. Ảnh bìa cũng là `og:image` của trang.
@@ -298,19 +308,32 @@ remote main. Ghi rõ local, CI và live deployment là ba lớp chứng cứ kh�
 
 ## 10. Ứng dụng Expo
 
-Ứng dụng trong `apps/mobile/` dùng lại website trong WebView: kinh văn, bốn bản,
-font tự lưu trữ, nguồn, chất lượng và tìm kiếm vẫn do Astro cung cấp. Những màn
-hình native bổ sung chỉ phục vụ đọc tiếp, nghe tiếp, dấu trang và sao lưu tiến độ.
-Không tạo một reader hoặc kho nội dung thứ hai.
+Ứng dụng trong `apps/mobile/` có reader native tối giản để kinh văn đọc được ngoại
+tuyến. Website Astro và `src/lib/canon/composeDocument()` vẫn là nguồn chuẩn duy nhất;
+`npm run mobile:database` sinh JSON theo đúng UID, segment ID, provenance, credit,
+trạng thái và gap mà web reader dùng. App lưu JSON này trong binary, rồi mở một
+tài liệu từng lúc. Đây là cách trình bày native của cùng dữ liệu, không phải một
+bản dịch hay một kho biên tập thứ hai.
 
-Màu native đọc trực tiếp `source/design-tokens.json`; icon ứng dụng sinh từ cùng
-`source/brand-mark.json`. Phần điều hướng native dùng font hệ thống để hỗ trợ cỡ
-chữ và accessibility của thiết bị; phần kinh văn giữ Noto Serif / Be Vietnam Pro
-của website. Giữ vùng chạm ít nhất 44 điểm, safe area, nhãn VoiceOver / TalkBack,
-nền sáng, tương phản và phân biệt kinh văn với diễn giải. Không thêm streak, điểm
-thưởng hoặc thông báo thúc ép đọc.
+Gói chỉ mang JSON và metadata cần để đọc/tìm; không mang ảnh, MP3 hoặc bản Việt tham
+khảo có quyền phân phối `NOASSERTION`. English Sujato chỉ được đưa vào vì Bilara
+`LICENSE.md` ở commit đã pin ghi CC0, với blob được ghim riêng trong lock. Audio vẫn
+phát từ URL đã đăng và cần Internet. Không đưa nội dung English/Vietnamese khác vào
+gói nếu lock không có căn cứ quyền phù hợp.
+
+Màu native đọc trực tiếp `source/design-tokens.json`; icon ứng dụng sinh từ silhouette
+trong `source/brand-mark-buddha.png` và thông số trong `source/brand-mark.json`.
+Phần điều hướng native dùng font hệ thống để hỗ trợ cỡ
+chữ và accessibility của thiết bị; kinh văn dùng serif hệ thống. Giữ vùng chạm ít
+nhất 44 điểm, safe area, nhãn VoiceOver / TalkBack, nền sáng, tương phản, nhãn rõ
+cho từng lớp và phân biệt kinh văn với tóm tắt/diễn giải. Không thêm streak, điểm
+thưởng hoặc thông báo thúc ép đọc. Tìm kiếm ngoại tuyến tra mọi lớp văn bản được
+phép đưa vào gói; lớp chưa có quyền phân phối giữ nhãn rõ và không chứa chữ.
 
 Tiến độ là vị trí để tiếp tục, không gọi đó là thước đo hiểu kinh hay tu tập.
-Những trang mở trong ứng dụng vẫn giữ attribution, nhãn bản nháp và trạng thái
-audio chờ nghe duyệt. Kiểm tra native trên thiết bị riêng với kiểm tra browser;
-export bundle không thay cho phép thử khóa màn hình và gián đoạn âm thanh.
+Reader native phải giữ attribution, nhãn bản lấp English, trạng thái bản Việt và
+trạng thái audio chờ nghe duyệt. Kiểm tra native trên thiết bị riêng với kiểm tra
+browser; export bundle không thay cho phép thử khóa màn hình và gián đoạn âm thanh.
+Khi đang đọc, dùng app bar cho tiêu đề và nút quay lại, ẩn thanh tab đáy, không lặp
+tiêu đề ở đầu kinh văn. Giữ lớp đang đọc, credit, chỉnh cỡ chữ và nút nghe dễ tới;
+thu gọn ghi chú dài để đoạn kinh nằm gần đầu màn hình.

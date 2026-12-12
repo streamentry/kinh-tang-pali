@@ -2,6 +2,7 @@
 import { withBase } from '../lib/url';
 import { creditSummary } from '../lib/canon/tooling';
 import BrandMark from '../components/BrandMark.astro';
+import { BUILD_INFO } from '../lib/build-info';
 import { getImage } from 'astro:assets';
 import defaultShare from '../assets/home/samadhi-buddha.jpg';
 import visualAssets from '../../source/visual-assets.json';
@@ -134,6 +135,10 @@ const pageSchema = {
         Dự án &amp; biên tập: Lê Việt Hồng (Cư Sĩ Chánh Niệm). Pāli: SuttaCentral Mahāsaṅgīti
         (phạm vi công cộng). Tham khảo: Bhikkhu Sujato, HT. Thích Minh Châu; bản quyền thuộc
         dịch giả. Hỗ trợ: {assistance}.
+      </p>
+      <p class="footer-build">
+        Bản dựng: <time datetime={BUILD_INFO.iso}>{BUILD_INFO.label}</time>
+        {BUILD_INFO.commit && <> · <a href={`https://github.com/streamentry/kinh-tang-pali/commit/${BUILD_INFO.commit}`} target="_blank" rel="noopener noreferrer" aria-label={`Commit ${BUILD_INFO.commit} trên GitHub`}><code>{BUILD_INFO.commit}</code></a></>}
       </p>
     </footer>
     <script>

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { resolveReadingAppLink } from '../../apps/mobile/src/app-links';
+import { siteUrl } from '../helpers/mobile';
+
+test('custom sutta links resolve to the shared website UID and offline route', () => {
+  assert.equal(resolveReadingAppLink('kinhtangpali-preview://sutta/mn/mn2', siteUrl, 'kinhtangpali-preview'),
+    `${siteUrl}sutta/mn/mn2/`);
+});
+
+test('trusted website sutta links resolve to the canonical route and drop fragments', () => {
+  assert.equal(resolveReadingAppLink(`${siteUrl}sutta/kn/dhp1/?from=share#verse-1`, siteUrl, 'kinhtangpali'),
+    `${siteUrl}sutta/kn/dhp1/`);
+});
+
+test('other hosts, schemes, collections, and malformed IDs are ignored', () => {
+  for (const value of [
+    'kinhtangpali-preview://sutta/xx/mn1',
+    'kinhtangpali-preview://sutta/mn/MN1',
+    'kinhtangpali-preview://other/mn/mn1',
+    'kinhtangpali://sutta/mn/mn1',
+    'https://example.org/kinh-tang-pali/sutta/mn/mn1/',
+  ]) assert.equal(resolveReadingAppLink(value, siteUrl, 'kinhtangpali-preview'), null, value);
+});

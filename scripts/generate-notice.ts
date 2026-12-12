@@ -46,6 +46,14 @@ function terms(edition: ReferenceEdition): string[] {
       '  scripture translations, which sit in the third-party group below.',
     ];
   }
+  if (license.spdx === 'CC0-1.0') {
+    return [
+      `CC0 1.0 — the pinned upstream Bilara licence dedicates ${license.holder}'s translation to the public domain.`,
+      '  NOT covered by this project\'s CC0 dedication; the source translation has its own',
+      '  CC0 terms. The project still credits the translator and source.',
+      `  Upstream statement: ${license.statementFrom}.`,
+    ];
+  }
   return [
     `Copyright (c) held by ${license.holder}.`,
     '  NOT covered by this project\'s CC0 dedication. Reused here under the terms the',

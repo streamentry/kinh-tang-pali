@@ -1,22 +1,23 @@
 # Ứng dụng iOS / Android
 
-Ứng dụng Expo nằm ở [`apps/mobile/`](../apps/mobile/). Website Astro vẫn là nguồn
-nội dung duy nhất. App mở chính website trong `react-native-webview`, rồi bổ sung
-tiến độ đọc, dấu trang và trình nghe native. Không có kho kinh văn, danh mục hoặc
-quy trình duyệt nội dung thứ hai.
+Ứng dụng Expo nằm ở [`apps/mobile/`](../apps/mobile/). Reader native dùng JSON được
+sinh từ cùng `composeDocument()` và `playlistTracks()` mà website dùng. Website
+Astro vẫn là nguồn nội dung và thứ tự; app không có bản dịch hay quy trình biên tập
+riêng. Gói JSON được sinh tại build, gồm segment ID, attribution, layer, trạng thái
+và gap.
 
 ## Phần được dùng chung
 
 | Thành phần | Nguồn và trách nhiệm |
 | --- | --- |
-| Kinh văn, đối chiếu, chú thích, nguồn và chất lượng | HTML do website hiện hành sinh ra |
-| Mục lục, cây nhóm, tìm kiếm | Điều hướng và Pagefind của website |
-| Audio và các bản diễn giải | Cùng metadata, URL MP3, phần audio và nhãn nghe duyệt của website |
+| Pāli, English được cấp phép, Việt 2026, UID và trạng thái | `composeDocument()` từ store JSON đã ghim |
+| Mục lục và tìm kiếm | JSON catalog và chỉ mục từ khóa, sinh từ cùng store |
+| Audio và các bản diễn giải | `playlistTracks()`; URL MP3, phần audio và nhãn nghe duyệt, không có tệp MP3 trong gói |
 | Nghe tiếp từ lịch sử | Đọc metadata hiện hành từ `/app/audio/<collection>/<uid>.json`, sinh bằng cùng `loadAudio` của website |
-| Màu và dấu Pāli Folio | Registry `source/design-tokens.json` và `source/brand-mark.json` |
-| Giao tiếp web / app | `src/lib/native/`; protocol có phiên bản, dùng chung giữa hai bên |
+| Màu và dấu silhouette Buddha | Registry `source/design-tokens.json` và `source/brand-mark.json` |
+| Mô hình văn bản web / app | `src/lib/canon/`; cùng UID, segment ID, layer, provenance và trạng thái biên tập |
 | Vị trí đọc, dấu trang, lịch sử nghe | SQLite trong ứng dụng trên thiết bị |
-| Phát khi khóa màn hình | `expo-audio`, độc lập với vòng đời WebView |
+| Phát khi khóa màn hình | `expo-audio`, độc lập với vòng đời reader native |
 
 Ứng dụng hiện dùng Expo SDK 58, React 19.3 và React Native 0.88. Các dependency của
 app có lockfile riêng; cài trong `apps/mobile`, không nâng dependency của Astro để
@@ -29,14 +30,19 @@ Dùng Node 24.3 trở lên, theo `engines` của app. Từ gốc repository:
 ```bash
 cd apps/mobile
 npm ci
-npx expo start --go
+npm --prefix ../.. run source:sync:manifest
+npm --prefix ../.. run mobile:database
+npx expo start --dev-client
 ```
 
-Lệnh trên mở Expo Go để kiểm tra nhanh. URL nội dung mặc định là
-`https://streamentry.github.io/kinh-tang-pali/`. Để kiểm tra đầy đủ phát nền và điều
-khiển màn hình khóa, cài
-một development build của chính app; cấu hình native không được áp dụng vào Expo
-Go.
+Reader mở JSON được biên dịch cùng ứng dụng; cài mới không tải, chép hay giải nén
+database. Mục lục mở ngay cả khi bật chế độ máy bay. Audio và các liên kết nguồn mở
+trên website vẫn cần Internet. Chạy `mobile:database` trước khi export/build để tạo
+các module JSON tĩnh mà Metro đưa vào binary.
+
+App nhận link nội bộ `kinhtangpali://sutta/<bộ>/<uid>` (preview dùng
+`kinhtangpali-preview://…`) và mở đúng UID trong thư viện JSON trên máy. Link ngoài
+hoặc route không thuộc năm bộ được bỏ qua.
 
 Với Xcode trên macOS hoặc Android Studio / Android SDK đã cài:
 
@@ -51,31 +57,20 @@ Lệnh `run` tạo native project từ app config khi cần. Sau khi thay native
 hoặc config plugin, dựng lại binary. `npm start` chỉ khởi động Metro, không thay
 native capabilities của binary đã cài.
 
-### Phát triển cùng website local
+### Sinh JSON chung cho web và mobile
 
-Terminal thứ nhất, tại gốc repository:
+`npm run mobile:database` gọi `composeDocument()` cho mọi UID trong năm catalog,
+sinh mục lục, chỉ mục tìm kiếm toàn văn và playlist metadata. Nó lấy đúng segment
+ID, text, gap, credit, license và editorial status của web reader. Script tạo các
+tệp JSON trong `apps/mobile/src/offline-data/` cùng registry `require()` tĩnh; Metro
+đóng gói từng bài theo kiểu lazy load. ZIP chỉ giúp chuyển dữ liệu lên EAS; hook
+`eas-build-post-install` bung JSON trước khi Metro bundle, nên ZIP không vào binary
+và app không giải nén khi mở lần đầu. Tệp sinh được bỏ qua trong git.
 
-```bash
-npm ci
-npm run dev -- --host 0.0.0.0
-```
-
-Terminal thứ hai, tại `apps/mobile`:
-
-```bash
-EXPO_PUBLIC_SITE_URL=http://192.168.1.20:4321/kinh-tang-pali/ npm start
-```
-
-Thay `192.168.1.20` bằng IP LAN của máy đang chạy Astro. Điện thoại và máy phát
-triển phải truy cập được cùng mạng. `localhost` trên điện thoại chỉ chính điện
-thoại; không trỏ đến máy chạy Astro. Giữ cả hậu tố `/kinh-tang-pali/` và dấu `/`
-cuối URL. Bản phát hành dùng HTTPS; HTTP local chỉ dành cho development build.
-Nếu nền tảng chặn HTTP, dùng một URL HTTPS phát triển mà thiết bị truy cập được.
-Đổi biến môi trường cần khởi động lại Metro.
-
-`astro dev` không sinh chỉ mục Pagefind đầy đủ. Khi kiểm tra tìm kiếm, dựng website
-bằng `npm run build`, rồi dùng `npm run preview -- --host 0.0.0.0` và chỉnh port
-trong `EXPO_PUBLIC_SITE_URL` cho khớp terminal preview.
+English Sujato được đóng gói theo Bilara `LICENSE.md` ở commit đã pin, được ghi blob
+vào `source/suttacentral.lock.json`. `vietnamese-current` không được đóng gói khi
+license là `NOASSERTION`; trang app nói rõ lớp đó cần đọc trên website. Legacy HTML
+không phải một store layer và cũng không nằm trong mobile database.
 
 ## Tiến độ được giữ như thế nào
 
@@ -84,21 +79,16 @@ và chế độ đọc. ID ổn định giúp tiếp tục đúng chỗ khi đ�
 màn hình; tỷ lệ trang chỉ dùng khi không còn tìm được segment. Đây là vị trí
 tiếp tục đọc, không phải phép đo người dùng đã hiểu hay hoàn tất bài kinh.
 
-Web báo sẵn sàng, app gửi lại vị trí đã lưu, rồi mới nhận các cập nhật cuộn. Cổng
-này ngăn sự kiện đầu trang lúc tải mới ghi đè tiến độ trước đó. Mỗi document có
-mã phiên riêng để sự kiện đến muộn từ trang cũ không ghi sang trang đang mở.
-Nếu thông điệp khôi phục đầu tiên bị mất, app gửi lại cùng snapshot khi trang
-báo sẵn sàng lần nữa; không đọc lại storage rồi vô tình thay vị trí đang phục
-hồi. Chế độ native chỉ bật với dấu nhận diện của chính companion. Một WebView
-React Native khác vẫn giữ player và điều hướng web thông thường.
-
-Nút quay lại của app chờ trang chụp vị trí hiện tại trong thời hạn ngắn trước khi
-chuyển trang. Nếu người dùng chọn một điều hướng mới trong lúc chờ, yêu cầu cũ
-không được kéo họ trở lại trang trước.
+FlatList cuộn theo segment và chỉ dựng các hàng đang nhìn thấy. Reader lưu segment
+hiện tại, lớp văn bản, cỡ chữ và tỷ lệ cuộn. Nút quay lại chụp vị trí trước khi
+rời bài; yêu cầu điều hướng mới hơn vô hiệu hóa yêu cầu cũ.
 
 Tiến độ nghe tách theo bài, bản nghe và nguồn media. Bản kinh văn và bản diễn giải
 không dùng chung mốc nghe. Audio nhiều phần dùng thời gian cộng dồn của cả bài;
 khi thay nguồn hoặc danh sách phần, không áp dụng mốc cũ vào một bản thu khác.
+Mỗi lần đổi bài, app lưu mốc của bài hiện tại trước khi chuyển. Lịch sử nghe và vị trí
+được giữ riêng theo từng bản thu; màn hình `Đang nghe` / `Audio gần đây` cho phép
+tiếp tục lại từ mốc đã lưu.
 Nghe tiếp từ lịch sử lấy lại metadata của website; một URL đã lưu không tự trở
 thành bản thu hiện hành. Nếu bản nghe được chọn đã bị gỡ, không âm thầm đổi sang
 bản khác. Lần mở lại không tự phát âm thanh: người dùng chọn nghe tiếp.
@@ -135,17 +125,18 @@ Khi hết bài cuối cùng, app lưu trạng thái hoàn tất rồi giải ph�
 khiển màn hình khóa. Chọn phát lại trong app để bắt đầu từ mốc mặc định của bản
 nghe, thường là đầu kinh văn; thao tác chọn mốc `0` vẫn phát phần tóm tắt nếu có.
 
-**Chuyển sang bài kinh khác là một bước riêng.** Nếu người dùng bật nghe tiếp ở
-danh sách web, app nhận các bài còn lại của đúng bản nghe đã chọn. Sau khi bài
-hiện tại kết thúc, JavaScript mở bài tiếp theo ở `start_seconds` của bài đó.
-Không dùng mốc nghe dở cũ cho bước tự chuyển bài, và không tự đổi sang bản gốc khi
-bản diễn giải đang chọn bị thiếu. Bước này có thể cần chờ mạng; không tuyên bố
-nghe liên tiếp giữa nhiều bài là một hàng đợi native không gián đoạn.
+**Tự chuyển bài** dùng playlist JSON từ website, giữ đúng bản nghe đã chọn và dừng
+ở bài đầu tiên không có bản đó; app không tự đổi giọng. Công tắc trong player lưu
+trên thiết bị. Tắt sẽ dừng ở cuối bài hiện tại; bật lại sau khi bài kết thúc sẽ
+tiếp tục bài kế tiếp. Nút `Bài trước` quay về bài vừa nghe và khôi phục mốc đã lưu;
+`Bài kế tiếp` lưu mốc hiện tại rồi chuyển sang bài trong cùng playlist. Hai nút
+không nhảy qua chỗ trống của một bản nghe. Mỗi MP3 và playlist hiện hành đều cần
+Internet; chuyển giữa hai bài có thể có một khoảng nạp mạng. Nếu playlist trực tuyến
+không mở được, app vẫn thử phát bài đã chọn nhưng tắt điều khiển bài trước / kế.
 
-Trong player, **Dừng sau bài này** hủy các bài kinh tiếp theo, nhưng vẫn phát hết
-mọi phần MP3 của bài hiện tại. **Dừng nghe** lưu mốc gần nhất và giải phóng player
-ngay; nếu chưa ghi được, app vẫn giữ và hiển thị mốc đang chờ lưu. Thanh tua nhận
-cả thao tác kéo và điều chỉnh từ TalkBack hoặc bàn phím.
+**Dừng nghe** lưu mốc gần nhất và giải phóng player ngay; nếu chưa ghi được, app
+vẫn giữ và hiển thị mốc đang chờ lưu. Thanh tua nhận cả thao tác kéo và điều chỉnh
+từ TalkBack hoặc bàn phím.
 
 Luồng thực thi nằm ở [`usePlayback.ts`](../apps/mobile/src/usePlayback.ts),
 [`playback-core.ts`](../apps/mobile/src/playback-core.ts) và
@@ -175,11 +166,13 @@ không phải bảo đảm chỉ mất tối đa 5 giây tiến độ sau mọi 
   đồng bộ tiến độ giữa các thiết bị.
 - Đóng và mở lại app vẫn giữ dữ liệu. Gỡ app hoặc xóa dữ liệu ứng dụng có thể làm
   mất lịch sử. Không coi sao lưu tự động của hệ điều hành là một cam kết khôi phục.
-- Lưu tiến độ không tải toàn bộ kinh văn hoặc MP3. Đọc nội dung mới và nghe audio
-  cần mạng; cache của WebView không phải tính năng đọc offline được bảo đảm.
+- JSON kinh văn, mục lục và tìm kiếm nằm trong gói cài đặt rồi được lưu ở vùng dữ
+  liệu riêng của ứng dụng. Đọc và tìm kiếm hoạt động khi bật chế độ máy bay.
+- Không đóng gói lớp tham khảo có license `NOASSERTION`; `vietnamese-current` vì
+  vậy không có trong reader ngoại tuyến. Legacy HTML không phải JSON store layer.
+- MP3 và ảnh minh họa không nằm trong gói. Audio cần mạng; reader ngoại tuyến
+  không tải website hay gửi analytics.
 - App không xin quyền microphone. Nó chỉ phát audio hiện có.
-- Website vẫn thực hiện các request, log truy cập và analytics như khi mở bằng
-  trình duyệt. Lưu tiến độ cục bộ không đồng nghĩa duyệt website ẩn danh.
 
 ### Sao lưu thủ công
 
@@ -188,15 +181,13 @@ hành, rồi nhập lại từ tệp do người dùng chọn. Bản sao lưu ch
 đề, vị trí đọc/nghe và thời điểm lưu; không chứa kinh văn hoặc MP3. Người dùng
 chọn nơi giữ tệp và người nhận, không có dịch vụ upload tiến độ tự động.
 
-Trước khi xuất, app yêu cầu trang đọc chụp vị trí hiện tại và chờ phản hồi đúng
-mã yêu cầu, tối đa 750 ms. Nếu website chưa sẵn sàng hoặc không phản hồi, bản sao
-vẫn chứa tiến độ đã lưu gần nhất; không hứa có vị trí cuộn cuối cùng chưa được
-website gửi lại. App cũng ghi mốc nghe hiện tại trước khi tạo tệp.
+Trước khi xuất, app chụp segment đang đọc và ghi mốc nghe hiện tại. Nếu hệ điều
+hành dừng ứng dụng trước khi thao tác chụp hoàn tất, bản sao vẫn chứa vị trí gần
+nhất đã ghi vào SQLite.
 
-Khi nhập, app ghi và dừng phiên audio, yêu cầu lưu vị trí trang đang đọc rồi vô
-hiệu hóa và gỡ trang đó trước khi gộp dữ liệu. Callback đến muộn từ player hoặc
-trang cũ không được ghi đè vị trí vừa nhập. Mở lại bài sẽ nạp tiến độ từ dữ liệu
-đã gộp, không tiếp tục dùng vị trí của trang đang giữ trong bộ nhớ.
+Khi nhập, app ghi và dừng phiên audio, chụp vị trí segment rồi đóng reader trước
+khi gộp dữ liệu. Callback đến muộn từ player hoặc màn hình cũ không được ghi đè
+vị trí vừa nhập. Mở lại bài nạp tiến độ từ SQLite.
 
 Khi nhập, app kiểm tra định dạng, phiên bản và website của mọi bản ghi trước khi
 ghi. Bản ghi mới hơn được gộp trong một transaction; tệp lỗi không được nhập một
@@ -204,19 +195,14 @@ phần. Một dấu trang đã bỏ có thể xuất hiện lại nếu nhập b
 nó: đây là khôi phục dữ liệu, không phải giao thức đồng bộ có lịch sử xóa. Xuất
 một bản mới trước khi đổi thiết bị hoặc gỡ app.
 
-## Triển khai web trước, app sau
+## Build app
 
-1. Chạy các cổng kiểm tra của website và app trên đúng commit.
-2. Sau khi thay đổi được merge, chờ workflow **Deploy GitHub Pages** hoàn tất.
-3. Mở một trang kinh trên URL production trong app, kiểm tra bridge đã hoạt động:
-   cuộn rồi quay lại, nghe rồi mở lại, đối chiếu mốc đã lưu.
-4. Dựng binary cho người dùng với URL HTTPS production. Đổi bundle identifier,
-   signing và cấu hình dự án Expo theo tài khoản phát hành thực tế trước khi
-   phân phối qua TestFlight hoặc cửa hàng.
-
-Chỉ merge code chưa đồng nghĩa website live đã có bridge. Bản app mới cần website
-đã triển khai phần giao tiếp và endpoint metadata audio tương ứng. Sửa kinh văn, thêm bài hoặc cập nhật nguồn
-audio đi qua quy trình web hiện có; không cần chép lại vào app.
+1. Sync các nguồn đã pin, rồi chạy `npm run mobile:database` từ gốc repository.
+2. Tại `apps/mobile`, chạy typecheck, test, Expo export và prebuild.
+3. Build IPA/AAB sau khi JSON database được sinh. Gói ZIP là asset của binary và
+   không được commit vào git.
+4. Khi nội dung nguồn thay đổi, tạo lại DB bằng `composeDocument()` và
+   `playlistTracks()`; không sửa tay JSON đã sinh.
 
 ### APK Android để dùng thử
 
@@ -239,8 +225,8 @@ Bản này có tên **Kinh Tạng Pāli Preview**, package
 dùng **debug key công khai của template Expo**. Đây là bản thử nghiệm, chưa phải
 bản phát hành qua cửa hàng. Nó có vùng dữ liệu riêng, không ghi đè app production.
 Xuất bản sao JSON trước khi gỡ bản thử hoặc chuyển sang package/chữ ký khác;
-nhập bản sao trong app mới để chuyển tiến độ. APK vẫn cần mạng để mở nội dung web
-và tải audio.
+nhập bản sao trong app mới để chuyển tiến độ. APK có reader ngoại tuyến; audio
+vẫn cần mạng.
 
 Để dựng cùng loại APK trên máy đã có JDK 21 và Android SDK:
 
@@ -275,9 +261,15 @@ npx eas-cli build --platform ios --profile production
 
 File [`.easignore`](../.easignore) đặt ở **gốc Git repository**. EAS đọc nó thay
 cho mọi `.gitignore`, kể cả khi lệnh chạy trong `apps/mobile`. Allowlist giữ app,
-`src/lib`, hai registry thiết kế và notice; loại corpus, ảnh bìa web, snapshot
-upstream, MP3, dependency và kết quả build. Giữ các import dùng chung ngoài thư
+JSON DB ZIP đã sinh, `src/lib`, registry thiết kế và notice; loại corpus nguồn,
+ảnh bìa web, MP3, dependency và kết quả build. Tệp JSON đã bung bị loại khỏi archive
+EAS rồi được tạo lại bằng hook sau prebuild. Giữ các import dùng chung ngoài thư
 mục app; không đặt `EAS_PROJECT_ROOT=apps/mobile` để cắt chúng khỏi archive.
+
+Trước khi chạy `eas build`, từ gốc repository hãy chạy `npm run source:sync:manifest`
+và `npm run mobile:database`. Inspect archive phải có
+`apps/mobile/assets/offline/text-database.zip`, hình nhận diện cần cho app config, và
+không có `apps/mobile/src/offline-data/`, ảnh/MP3 hay corpus nguồn.
 
 Sau khi đăng nhập Expo, kiểm tra archive trước lần dựng đầu tiên:
 
@@ -286,9 +278,9 @@ npx eas-cli build:inspect --platform android --stage archive --output ../../tmp/
 ```
 
 Lệnh inspect không bắt đầu cloud build. Thư mục output cần chưa tồn tại. Kiểm tra
-archive còn `apps/mobile/package-lock.json`, assets của app, `src/lib/native`,
-`src/lib/audio` và `source/design-tokens.json`; không có `content`, `src/assets`,
-`.cache`, `node_modules` hoặc thông tin signing. Đây là thao tác cần thực hiện bằng
+archive còn `apps/mobile/package-lock.json`, JSON DB ZIP, `src/lib/native`,
+`src/lib/audio`, `source/design-tokens.json`, `source/brand-mark.json` và hình Buddha;
+không có JSON đã bung, `content`, ảnh bìa web, `.cache`, `node_modules` hoặc thông tin signing. Đây là thao tác cần thực hiện bằng
 tài khoản phát hành, không phải bằng chứng đã được CI chạy.
 
 ## Tên ứng dụng và trang cửa hàng
@@ -316,7 +308,7 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
 
 ## Phát hành lên App Store và Google Play
 
-- **Số phiên bản** (`1.0.0`) chỉ khai ở `version` trong `app-identity.json`; `app.config.ts`
+- **Số phiên bản** chỉ khai ở `version` trong `app-identity.json`; `app.config.ts`
   và dòng phiên bản trong phần Cài đặt của app đọc từ đó. **Số build** truyền qua
   `APP_BUILD_NUMBER`, mỗi lần nộp phải lớn hơn lần trước trên cả hai cửa hàng.
 - Build có chữ ký dựng trên máy: `scripts/release-ios.sh` (Xcode, chữ ký phân phối của
@@ -328,16 +320,18 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
   App Privacy không có API, khai trong App Store Connect. `store_play.py` đẩy listing,
   đồ họa, bundle và bản phát hành production; bản đầu tiên chỉ được để `draft` và gửi
   duyệt từ Play Console. Các khai báo App content của Play cũng làm trong Console.
-- Ba lỗi chỉ hiện trên thiết bị, đã có test chặn (`tests/unit/mobile-native-api.test.ts`,
-  `tests/unit/native-bridge.test.ts`):
-  - `AudioPlayer.playbackRate` của expo-audio trên iOS không gán được; dùng `setPlaybackRate`.
-  - WebView Android chỉ báo **origin** của tin nhắn (`https://streamentry.github.io`), không
-    báo URL trang; `parseWebMessage` chấp nhận đúng origin của site, còn URL đầy đủ (iOS)
-    vẫn phải trùng trang. Trước đó mọi tin nhắn Android bị bỏ và bridge không bao giờ nối.
-  - WebView Android phát `loadStart` cả khi cập nhật lịch sử trong cùng trang, nên
-    `ReaderView` bỏ qua sự kiện đó cho tài liệu đang mở.
+- `AudioPlayer.playbackRate` của expo-audio trên iOS không gán được; dùng `setPlaybackRate`.
+- Website native bridge vẫn có test riêng cho các client web khác; app reader không
+  dùng WebView hay bridge để mở văn bản.
 
 ## Kiểm tra trước khi phát hành
+
+Tại gốc repository, tạo lại JSON database từ các nguồn đã pin:
+
+```bash
+npm run source:sync:manifest
+npm run mobile:database
+```
 
 Tại `apps/mobile`:
 
@@ -350,53 +344,38 @@ npm run export
 npx expo prebuild --no-install
 ```
 
-Workflow [`Mobile`](../.github/workflows/mobile.yml) chạy protocol tests, các kiểm
-tra của app, export bundle iOS/Android và tạo native project. Nó không build binary
-có chữ ký, không cài vào thiết bị và không kiểm chứng âm thanh nền.
-Workflow `Android preview` bổ sung compile và cài APK độc lập vào emulator; các
-cổng website và các kiểm tra trên thiết bị thật dưới đây vẫn cần thiết.
+Workflow [`Mobile`](../.github/workflows/mobile.yml) sinh JSON database, chạy app
+tests, export bundle iOS/Android và tạo native project. Nó không build binary có
+chữ ký hay kiểm chứng âm thanh nền. Workflow `Android preview` cài APK độc lập vào
+emulator để kiểm tra reader, tìm kiếm, dấu trang và tiến độ ngoại tuyến.
 
-Các thay đổi bridge thuộc website vẫn phải qua CI hiện có: sync nguồn đã ghim,
-`npm run validate`, `npm test`, `npm run check`, `npm run design:check`,
-`npm run build`, `npm run seo:check` và `npm run reading:check`. Không thay gate
-kinh văn bằng một lượt export Expo.
+Các thay đổi website vẫn qua CI hiện có: sync nguồn, `npm run validate`, `npm test`,
+`npm run check`, `npm run design:check`, `npm run build`, `npm run seo:check` và
+`npm run reading:check`. Mobile reader không thay các cổng chất lượng nội dung.
 
 ### Kiểm tra trên thiết bị thật
 
-Ghi OS, model thiết bị, commit app, URL web và kết quả từng mục. Dùng development
-build trên cả iOS và Android; đánh dấu chưa kiểm tra nếu chưa có thiết bị.
+Ghi OS, model thiết bị và commit app trên cả iOS lẫn Android. Đánh dấu chưa kiểm
+tra nếu chưa có thiết bị.
 
 | Luồng | Kết quả cần quan sát |
 | --- | --- |
-| Đọc một bài dài, quay về, mở lại | Đúng segment và chế độ đọc; không bật về đầu trang |
-| Đổi cỡ chữ / xoay màn hình rồi mở lại | Segment giữ được ý nghĩa, không chỉ pixel cũ |
-| Mở link có anchor rõ ràng | Đến anchor được chọn; không bị vị trí cũ kéo đi |
-| Đọc liên tục theo nhóm | Tiến độ gắn đúng trang và segment của nhóm |
-| Lưu / bỏ dấu trang rồi khởi động lại | Danh sách phản ánh đúng thao tác |
-| Xuất, nhập lại và thử tệp JSON lỗi | Bản ghi mới hơn được giữ; lỗi không xóa hoặc nhập một phần dữ liệu |
-| Xuất khi vừa cuộn, rồi thử khi website không phản hồi | Có vị trí được website xác nhận; nếu hết hạn chờ, giữ tiến độ đã lưu gần nhất |
-| Nhập bản sao khi trang đọc và audio đang mở | Audio dừng; trang cũ không ghi đè dữ liệu nhập; mở lại bài nạp mốc mới hơn |
-| Nghe rồi đóng và mở lại | Giữ bài, bản nghe và mốc; không tự phát |
-| Tua qua ranh giới hai phần MP3 | Đồng hồ cộng dồn và nguồn phát cùng vị trí |
-| Khóa màn hình trước khi hết một phần MP3 | Tự sang phần kế tiếp; đồng hồ app cộng dồn, màn hình khóa ghi đúng số phần |
-| Nghe liên tiếp hai bài khi màn hình khóa | Bài sau giữ đúng bản nghe và bắt đầu ở mốc mặc định; kiểm tra cả mạng chậm |
-| Chọn nhanh bài / bản nghe khác | Callback cũ không ghi đè vị trí bài mới; chỉ một nguồn phát |
-| Chọn nghe từ lịch sử rồi tạm dừng hoặc tua bài đang phát trước khi tải xong | Kết quả tải cũ không thay bài hay đảo ngược thao tác vừa chọn |
-| Rời trang đọc trước khi yêu cầu phát từ WebView đến app | Trang đang ẩn không tự bắt đầu audio |
-| Khóa màn hình trên 5 phút | Audio tiếp tục, điều khiển play/pause và tua hoạt động |
-| Hết bài cuối cùng, rồi phát lại | Lưu hoàn tất, bỏ điều khiển màn hình khóa đã hết tác dụng; app phát lại từ mốc mặc định |
-| Dừng sau bài hiện tại khi bài có nhiều phần MP3 | Phát hết các phần của bài đó; không sang bài kinh tiếp theo |
-| Dừng nghe hoặc đổi bài khi storage tạm lỗi | Mốc chưa lưu còn hiện; thử lưu lại không đổi trạng thái phát và không ghi đè mốc mới hơn |
-| Rút tai nghe / ngắt Bluetooth, có cuộc gọi | Không phát bất ngờ; khi tiếp tục, tốc độ đã chọn vẫn đúng |
-| Mất mạng, quay lại mạng | Báo lỗi có cách thử lại; tiến độ cũ không bị xóa |
-| Lưu tiến độ thất bại rồi thử lại khi đang phát, tạm dừng hoặc đã hết bài | Thử lưu lại không đổi trạng thái phát hoặc bắt đầu phát lại bài đã hết |
-| Bài chưa có audio hoặc chưa xuất bản | Giữ đúng trạng thái nguồn; không giả có nội dung |
-| Mở liên kết ngoài | Mở bằng hệ điều hành; không cấp bridge cho trang ngoài |
-| VoiceOver / TalkBack, chữ hệ thống lớn | Điều khiển có nhãn, vùng chạm đủ, không cắt dấu tiếng Việt |
+| Cài mới khi bật chế độ máy bay | Không có màn hình tải/giải nén; mục lục và MN1 mở ngay không cần mạng |
+| Chọn cả năm bộ kinh khi ngoại tuyến | Mỗi bộ có mục lục; Pāli, English có sẵn và Việt 2026 giữ đúng UID/segment |
+| Tìm từ tiếng Việt có dấu và thuật ngữ Pāli | Kết quả tìm đúng bài, không yêu cầu kết nối |
+| Mở Việt hiện hành chưa có license phân phối | Tab bị khóa, lý do được nêu; không có nội dung TMC trong database ngoại tuyến |
+| Đọc bài dài, đổi lớp/cỡ chữ, rời bài rồi mở lại | Vị trí segment và lớp được giữ đúng sau khi force-stop |
+| Đánh dấu bài khi ngoại tuyến rồi khởi động lại | Dấu trang vẫn mở đúng bài |
+| Xuất/nhập tiến độ và thử JSON lỗi | Dữ liệu mới hơn được giữ; lỗi không xóa hoặc nhập một phần |
+| Tắt mạng, bấm Nghe | App báo rõ audio cần Internet; vị trí và reader vẫn dùng được |
+| Phát playlist, dùng Bài trước / Bài kế tiếp | Chỉ chuyển trong cùng bản nghe; vị trí của từng bài được lưu và khôi phục |
+| Tắt/bật Tự chuyển bài | Bật thì chuyển cùng phiên bản; tắt thì dừng ở cuối bài; lựa chọn còn sau khi mở lại |
+| Tự chuyển bài khi app chạy nền hoặc màn hình khóa | Bài kế trong cùng phiên bản bắt đầu; lock-screen metadata đổi theo bài |
+| Nghe tiếp sau đổi bài hoặc phần MP3 | Đúng phiên bản, mốc mới mặc định, đồng hồ cộng dồn và lock-screen controls đúng |
+| Ngắt tai nghe / Bluetooth hoặc nhận cuộc gọi | Không phát bất ngờ; tốc độ người nghe chọn được giữ lại |
+| VoiceOver / TalkBack, chữ lớn | Tab, switch, segment và nút phát có nhãn; chữ tiếng Việt/Pāli không bị cắt |
 
-Trên trình duyệt bình thường, kiểm tra MN1, mục lục và danh sách audio: player web,
-chọn phiên bản, tua, chuyển bài và native HTML fallback vẫn hoạt động. Thực hiện
-ma trận reader desktop/mobile trong [`DESIGN.md`](../DESIGN.md) khi đổi giao diện.
+Trên web, tiếp tục kiểm tra layout/reader theo ma trận trong [`DESIGN.md`](../DESIGN.md).
 
 ## Tài liệu nền tảng
 

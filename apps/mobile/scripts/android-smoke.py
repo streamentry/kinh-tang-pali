@@ -4,10 +4,10 @@
 Run from apps/mobile after adb install:
     python3 scripts/android-smoke.py --output build/smoke
 
-No Metro server, account, test hooks, or successful website request is required.
-This checks the native shell and bookmark persistence, not audio or website
-content. It keeps existing data, adds a library bookmark if needed, and leaves
-the app on Home. Every command and UI wait has a timeout.
+No Metro server, account, or test hooks are required. The offline text checks use
+the bundle-backed JSON database; the background auto-next check streams audio and
+requires network access. Existing data is preserved. Every command and UI wait has
+a timeout.
 """
 
 from __future__ import annotations
@@ -34,6 +34,45 @@ def normalized(value: str) -> str:
     return " ".join(unicodedata.normalize("NFC", value).split()).casefold()
 
 
+def clock_seconds(value: str) -> int | None:
+    parts = value.strip().split(":")
+    if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and len(parts[1]) == 2:
+        return int(parts[0]) * 60 + int(parts[1])
+    if len(parts) == 3 and all(part.isdigit() for part in parts) and len(parts[1]) == 2 and len(parts[2]) == 2:
+        return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+    return None
+
+
+def player_times(root: ET.Element, package: str) -> tuple[int, int] | None:
+    values = []
+    for node in native_nodes(root, package):
+        value = node.get("text", "").strip()
+        seconds = clock_seconds(value)
+        rectangle = bounds(node)
+        if seconds is not None and rectangle:
+            values.append((rectangle[1], rectangle[0], seconds))
+    values.sort()
+    # The player renders elapsed time and duration side by side beneath its
+    # seek slider. They are the last pair on that row in the native tree.
+    for left, right in zip(values, values[1:]):
+        if abs(left[0] - right[0]) <= 20 and right[1] > left[1]:
+            return left[2], right[2]
+    return None
+
+
+def find_accessibility_prefix(root: ET.Element, package: str, prefix: str) -> ET.Element | None:
+    wanted = normalized(prefix)
+    matches = []
+    for node in native_nodes(root, package):
+        rectangle = bounds(node)
+        label = normalized(node.get("content-desc", ""))
+        if not rectangle or not label.startswith(wanted + " "):
+            continue
+        left, top, right, bottom = rectangle
+        matches.append(((right - left) * (bottom - top), node))
+    return min(matches, key=lambda item: item[0])[1] if matches else None
+
+
 def bounds(node: ET.Element) -> tuple[int, int, int, int] | None:
     match = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
     if not match:
@@ -43,10 +82,7 @@ def bounds(node: ET.Element) -> tuple[int, int, int, int] | None:
 
 
 def native_nodes(root: ET.Element, package: str):
-    # Ignore the live site's accessibility subtree even if it repeats a native
-    # tab label. Library assertions and taps must be independent of its contents.
-    if "WebView" in root.get("class", ""):
-        return
+    # Assertions and taps must stay inside this app's native accessibility tree.
     if root.tag == "node" and root.get("package") == package and root.get("visible-to-user") != "false":
         yield root
     for child in root:
@@ -91,6 +127,7 @@ class Smoke:
         self.deadline = time.monotonic() + args.timeout
         self.serial = args.serial or os.environ.get("ANDROID_SERIAL")
         self.connected = False
+        self.airplane_enabled = False
         self.logcat = None
         self.logfile = None
         self.report = {
@@ -98,7 +135,7 @@ class Smoke:
             "started_at": datetime.now(timezone.utc).isoformat(),
             "status": "running",
             "checks": [],
-            "scope": "Native home, settings, saved screen, library shell, and a bookmark surviving process restart; no website or audio assertions.",
+            "scope": "Offline first-launch/read/search/bookmark checks, then online background audio auto-next from MN2 to MN3.",
         }
 
     def command(self, *arguments: str, timeout: float = 15, cleanup: bool = False, binary: bool = False) -> bytes:
@@ -183,8 +220,8 @@ class Smoke:
             raise SmokeFailure("Android screenshot did not return a PNG.")
         (self.output / f"{name}.png").write_bytes(png)
 
-    def wait_for(self, name: str, *labels: str) -> ET.Element:
-        until = min(self.deadline, time.monotonic() + 35)
+    def wait_for(self, name: str, *labels: str, timeout: float = 35) -> ET.Element:
+        until = min(self.deadline, time.monotonic() + timeout)
         last_problem = "No UI hierarchy returned."
         while time.monotonic() < until:
             self.assert_alive()
@@ -201,6 +238,16 @@ class Smoke:
                 last_problem = str(error)
             time.sleep(0.5)
         raise SmokeFailure(f"Timed out waiting for {name}. {last_problem}")
+
+    def assert_no_first_run_download(self, root: ET.Element):
+        text = normalized(" ".join(
+            value for node in native_nodes(root, self.args.package)
+            for value in (node.get("text", ""), node.get("content-desc", ""))
+        ))
+        unwanted = ("đang chuẩn bị thư viện ngoại tuyến", "đang lưu thư viện trên thiết bị", "downloading scripture")
+        found = [label for label in unwanted if label in text]
+        if found:
+            raise SmokeFailure("The reader showed a first-run download/preparation state: " + ", ".join(found))
 
     def tap(self, root: ET.Element, label: str):
         node = find_label(root, self.args.package, label)
@@ -223,11 +270,23 @@ class Smoke:
         if re.search(rb"(?:Error:|Exception|Status: timeout)", launched):
             raise SmokeFailure(f"Android could not launch the app; inspect {name}.txt.")
 
+    def set_airplane_mode(self, enabled: bool, cleanup: bool = False):
+        action = "enable" if enabled else "disable"
+        self.airplane_enabled = enabled
+        self.command("shell", "cmd", "connectivity", "airplane-mode", action, cleanup=cleanup)
+        observed = self.command("shell", "settings", "get", "global", "airplane_mode_on", cleanup=cleanup).strip()
+        if observed != (b"1" if enabled else b"0"):
+            raise SmokeFailure(f"Android did not apply airplane mode {action}: {observed!r}")
+
     def exercise(self):
+        self.set_airplane_mode(True)
+        first_launch = time.monotonic()
         self.launch("launch")
-        home = self.wait_for("01-home", "Đọc & lắng nghe", "Cài đặt và sao lưu", "Mở thư viện", "Đã lưu")
+        home = self.wait_for("01-home", "Đọc & lắng nghe", "Cài đặt và sao lưu", "Mở thư viện", "Đã lưu", "bài kinh nằm sẵn trong ứng dụng")
+        self.assert_no_first_run_download(home)
+        self.report["first_launch_seconds"] = round(time.monotonic() - first_launch, 2)
         self.tap(home, "Cài đặt và sao lưu")
-        settings = self.wait_for("02-settings", "Cài đặt & sao lưu", "Xuất bản sao lưu", "Nhập bản sao lưu", "Đóng cài đặt")
+        settings = self.wait_for("02-settings", "Cài đặt & sao lưu", "Thư viện ngoại tuyến", "Xuất bản sao lưu", "Nhập bản sao lưu")
         self.tap(settings, "Đóng cài đặt")
         home = self.wait_for("03-home-after-settings", "Đọc & lắng nghe", "Đã lưu")
         self.tap(home, "Đã lưu")
@@ -235,28 +294,138 @@ class Smoke:
         self.tap(saved, "Tiếp tục")
         home = self.wait_for("05-home-after-saved", "Đọc & lắng nghe", "Mở thư viện")
         self.tap(home, "Mở thư viện")
-        library = self.wait_for("06-library-shell", "Quay lại", "Mở trang này trong trình duyệt", "Tiếp tục")
-        # The native bookmark action uses the trusted fallback page even when
-        # the website cannot load. Never toggle off an existing bookmark.
-        created = find_label(library, self.args.package, "Đánh dấu bài") is not None
+        library = self.wait_for("06-library-offline", "Năm bộ Nikāya", "Tìm trong toàn bộ kinh văn", "Kinh Pháp Môn Căn Bản")
+        self.assert_no_first_run_download(library)
+        self.tap(library, "Tìm trong toàn bộ kinh văn")
+        self.command("shell", "input", "text", "mn1")
+        library = self.wait_for("07-search-offline", "Kinh Pháp Môn Căn Bản")
+        self.tap(library, "Kinh Pháp Môn Căn Bản")
+        # Saved progress may scroll the reader header and its layer tabs above
+        # the viewport. Require a visible segment row so repeated runs exercise
+        # reading without assuming this is a fresh install.
+        reader = self.wait_for("08-reader-offline", "Kinh Pháp Môn Căn Bản", "Đoạn mn1:")
+        created = find_label(reader, self.args.package, "Đánh dấu bài") is not None
         if created:
-            self.tap(library, "Đánh dấu bài")
-        library = self.wait_for("07-library-bookmarked", "Bỏ dấu trang", "Đã lưu")
+            self.tap(reader, "Đánh dấu bài")
+        reader = self.wait_for("09-reader-bookmarked", "Bỏ dấu trang")
+        self.tap(reader, "Quay lại")
+        library = self.wait_for("10-library-after-reader", "Năm bộ Nikāya", "Đã lưu")
         self.tap(library, "Đã lưu")
-        saved = self.wait_for("08-saved-bookmark", "Dấu trang", "Bỏ dấu trang")
-        remove = find_label(saved, self.args.package, "Bỏ dấu trang")
-        label = remove.get("content-desc") or remove.get("text")
-        self.report["bookmark"] = {"created": created, "observed_label": label}
+        saved = self.wait_for("11-saved-bookmark", "Dấu trang", "Bỏ dấu trang")
+        bookmark = find_label(saved, self.args.package, "Bỏ dấu trang")
+        if bookmark is None:
+            raise SmokeFailure("The saved bookmark row was not visible.")
+        label = bookmark.get("content-desc") or bookmark.get("text")
+        self.report["bookmark"] = {"observed_label": label}
         # A force-stop is a real process restart without clearing SQLite.
         self.launch("relaunch")
-        home = self.wait_for("09-home-after-restart", "Đọc & lắng nghe", "Đã lưu")
+        home = self.wait_for("12-home-after-restart", "Đọc & lắng nghe", "Đã lưu")
         self.tap(home, "Đã lưu")
-        saved = self.wait_for("10-bookmark-after-restart", "Dấu trang", label)
-        # Use the native Home tab rather than web history: redirects or network
-        # failures must not decide this check.
-        self.tap(saved, "Tiếp tục")
-        self.wait_for("11-final-home", "Đọc & lắng nghe", "Cài đặt và sao lưu")
+        saved = self.wait_for("13-bookmark-after-restart", "Dấu trang", label)
+        self.tap(saved, "Gần đây")
+        recent = self.wait_for("14-reading-after-restart", "Bài đọc gần đây", "Đọc tiếp Kinh Pháp Môn Căn Bản")
+        self.tap(recent, "Đọc tiếp Kinh Pháp Môn Căn Bản")
+        # Resuming restores the saved segment scroll position, so the title and
+        # layer tabs can be above the viewport. Assert the visible segment row
+        # to verify the passage itself reopened without relying on off-screen UI.
+        self.wait_for("15-resumed-reader-offline", "Kinh Pháp Môn Căn Bản", "Đoạn mn1:")
+        # Switch back to Home without using browser history or a network redirect.
+        reader = self.dump()[0]
+        self.tap(reader, "Quay lại")
+        library = self.wait_for("16-library-before-home", "Năm bộ Nikāya", "Tiếp tục")
+        self.tap(library, "Tiếp tục")
+        self.wait_for("17-final-home", "Đọc & lắng nghe", "Cài đặt và sao lưu")
         self.assert_alive()
+        self.exercise_background_auto_next()
+
+    def exercise_background_auto_next(self):
+        # Text was exercised in Airplane Mode. Audio is intentionally streamed.
+        self.set_airplane_mode(False)
+        home = self.dump()[0]
+        self.tap(home, "Mở thư viện")
+        library = self.wait_for("18-audio-library", "Năm bộ Nikāya", "Tìm trong toàn bộ kinh văn")
+        self.tap(library, "Tìm trong toàn bộ kinh văn")
+        # The offline smoke left the search field on MN1. Clear it with native
+        # key events before selecting MN2, whose next queued sutta is MN3.
+        self.command("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+        for _ in range(8):
+            self.command("shell", "input", "keyevent", "KEYCODE_DEL")
+        self.command("shell", "input", "text", "mn2")
+        library = self.wait_for("19-audio-search-mn2", "Mở MN2")
+        self.tap(library, "Mở MN2")
+        reader = self.wait_for("20-audio-reader-mn2", "MN2")
+        self.tap(reader, "Nghe")
+        choices = self.wait_for("21-audio-versions", "BẢN NGHE", "Phát")
+        version_button = find_accessibility_prefix(choices, self.args.package, "Phát")
+        if version_button is None:
+            raise SmokeFailure("No accessible audio version is available for MN2.")
+        label = version_button.get("content-desc", "")
+        self.tap(choices, label)
+
+        player = self.wait_for(
+            "22-player-mn2", "MN2 · KINH VĂN", "Vị trí phát", "Tự chuyển bài", "Tạm dừng", timeout=60
+        )
+        queue = find_label(player, self.args.package, "Tiếp tục qua")
+        if queue is None:
+            raise SmokeFailure("MN2 audio opened without a queued next track; auto-next cannot be verified.")
+        toggle = find_label(player, self.args.package, "Tự chuyển sang bài nghe kế tiếp")
+        if toggle is None:
+            raise SmokeFailure("The auto-next switch is missing from the player.")
+        if toggle.get("checked") != "true":
+            self.tap(player, "Tự chuyển sang bài nghe kế tiếp")
+            player = self.wait_for("22-player-mn2-auto-next", "Tự chuyển bài", "Tạm dừng")
+            toggle = find_label(player, self.args.package, "Tự chuyển sang bài nghe kế tiếp")
+        if toggle is None or toggle.get("checked") != "true":
+            raise SmokeFailure("Could not enable auto-next for the background playback check.")
+
+        slider = find_label(player, self.args.package, "Vị trí phát")
+        rectangle = bounds(slider) if slider is not None else None
+        times = player_times(player, self.args.package)
+        if not rectangle or not times:
+            raise SmokeFailure("Could not read the player seek bar and clock to reach the end of MN2.")
+        current, duration = times
+        if duration <= 0:
+            raise SmokeFailure(f"Invalid MN2 audio duration: {duration}")
+        target = max(0, duration - 20)
+        left, top, right, bottom = rectangle
+        width = max(1, right - left)
+        # React Native Slider's accessibility bounds include thumb padding.
+        # Map the audio fraction to the visible track, not the outer view edge.
+        thumb_inset = max(8, round(width * 0.045))
+        track_left, track_right = left + thumb_inset, right - thumb_inset
+        track_width = max(1, track_right - track_left)
+        target_x = track_left + round(track_width * target / duration)
+        center_y = (top + bottom) // 2
+        # Android's native SeekBar seeks on a track tap. A drag can miss its
+        # thumb because accessibility bounds include the touch padding.
+        self.command("shell", "input", "tap", str(target_x), str(center_y))
+        # Do not wait for a UI status refresh here. The remaining 20 seconds
+        # provide enough playback time to background before MN2 reaches EOF.
+        self.report["background_auto_next_input"] = {"from": "MN2", "seek_target_seconds": target}
+        self.command("shell", "input", "keyevent", "KEYCODE_HOME")
+        expected_next_title = "Kinh Thừa Tự Pháp"
+        background_deadline = min(self.deadline, time.monotonic() + 75)
+        last_media_session = ""
+        while time.monotonic() < background_deadline:
+            self.assert_alive()
+            last_media_session = self.command("shell", "dumpsys", "media_session", timeout=10).decode(
+                "utf-8", errors="replace"
+            )
+            (self.output / "background-media-session.txt").write_text(last_media_session, encoding="utf-8")
+            if self.args.package in last_media_session and expected_next_title in last_media_session:
+                if re.search(r"state\s*=\s*(?:3|PLAYING)", last_media_session, re.IGNORECASE):
+                    self.report["background_auto_next"] = {
+                        "from": "MN2", "to": "MN3", "state": "playing", "auto_next": True,
+                    }
+                    print("PASS background auto-next: MN2 -> MN3 while the app is backgrounded.", flush=True)
+                    return
+            time.sleep(1)
+        else:
+            raise SmokeFailure(
+                "MediaSession did not report MN3 playing in the background after MN2 reached EOF. "
+                "Inspect background-media-session.txt."
+            )
+
 
     def diagnostics(self, failed: bool):
         if not self.connected:
@@ -285,7 +454,7 @@ def main() -> int:
     parser.add_argument("--package", default="io.github.streamentry.kinhtangpali.preview")
     parser.add_argument("--serial", help="ADB device serial; defaults to ANDROID_SERIAL or the only ready device")
     parser.add_argument("--adb", default="adb", help="ADB executable")
-    parser.add_argument("--timeout", type=int, default=180, help="Overall interaction timeout in seconds (30–600); final diagnostics add at most about 45s")
+    parser.add_argument("--timeout", type=int, default=360, help="Overall interaction timeout in seconds (30–600); final diagnostics add at most about 45s")
     args = parser.parse_args()
     if not 30 <= args.timeout <= 600:
         parser.error("--timeout must be between 30 and 600 seconds")
@@ -301,6 +470,11 @@ def main() -> int:
         failure = str(error)
         (smoke.output / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")
     finally:
+        if smoke.airplane_enabled:
+            try:
+                smoke.set_airplane_mode(False, cleanup=True)
+            except Exception as error:
+                (smoke.output / "airplane-restore-error.txt").write_text(str(error), encoding="utf-8")
         smoke.diagnostics(failed=failure is not None)
         smoke.stop_logs()
     log_path = smoke.output / "logcat.txt"

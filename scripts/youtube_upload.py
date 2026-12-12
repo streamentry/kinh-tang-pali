@@ -12,6 +12,7 @@ import requests
 
 from youtube_auth import API, channel, client_config, token_request, write_private
 from youtube_render import EDITIONS, WORK, sha256
+from youtube_rights import source_basis, text_rights_hold_reason
 
 UPLOAD = "https://youtube.googleapis.com/upload/youtube/v3"
 CHUNK = 8 * 1024 * 1024
@@ -408,21 +409,10 @@ def main():
             and image_basis.get("source_sha256") == artwork.get("source_sha256")
     audio_basis = rights.get("audio_basis") or {}
     text_basis = rights.get("text_basis") or {}
-    source_kinds = set(track.get("sourceKinds", []))
-    if "english-sujato" in source_kinds:
-        raise SystemExit(
-            "YouTube upload held: the canonical track includes Bhikkhu Sujato's English translation, "
-            "whose license is NOASSERTION; no documented redistribution permission is recorded."
-        )
-    third_party_text = text_basis.get("third_party", [])
-    unasserted_text = [item for item in third_party_text
-                       if not item.get("license") or item.get("license") == "NOASSERTION"]
-    if unasserted_text:
-        layers = ", ".join(item.get("layer", "unknown source") for item in unasserted_text)
-        raise SystemExit(
-            f"YouTube upload held: {layers} has NOASSERTION and no documented redistribution "
-            "permission is recorded."
-        )
+    expected_text_basis = source_basis(track)
+    rights_hold = text_rights_hold_reason(track)
+    if rights_hold:
+        raise SystemExit(f"YouTube upload held: {rights_hold}")
     expected_audio_parts = [part["sha256"] for part in track.get("parts", [])]
     rights_audio_parts = [part.get("sha256") for part in audio_basis.get("parts", [])]
     expected_made_for_kids = track["edition"] == "children"
@@ -432,7 +422,7 @@ def main():
             or not all(rights.get(key) for key in ("audio_basis", "image_basis", "editor"))
             or rights_audio_parts != expected_audio_parts
             or audio_basis.get("source_kinds") != track["sourceKinds"]
-            or text_basis.get("source_kinds") != track["sourceKinds"]
+            or text_basis != expected_text_basis
             or not artwork_match
             or (artwork["kind"] == "registered-cover" and artwork.get("license") not in ALLOWED_COVER_LICENSES)
             or (artwork["kind"] == "project-title-card" and artwork.get("license") != "MIT")

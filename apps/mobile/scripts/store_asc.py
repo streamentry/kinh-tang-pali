@@ -31,7 +31,7 @@ BUNDLE_ID = "io.github.streamentry.kinhtangpali"
 IDENTITY = json.loads((Path(__file__).resolve().parent.parent / "app-identity.json").read_text())
 LOCALES = {"vi": "vi", "en": "en-US"}  # app-identity key -> App Store locale
 COPYRIGHT = "2026 CLOUDJET SOLUTIONS PTE. LTD."
-VERSION = "1.0.0"
+VERSION = IDENTITY["version"]
 EXCLUDED_TERRITORIES = {"CHN"}
 REVIEW_CONTACT_SOURCE = "6840298882"  # an existing Cloudjet app whose App Review contact is reused
 AGE_ENUMS = ["alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "gunsOrOtherWeapons",
@@ -45,13 +45,20 @@ REVIEW_NOTES = (
     "Kinh Tang Pali is a reading and listening companion for the Pali Canon (Buddhist scripture) in Vietnamese, "
     "with Pali and English shown alongside. No sign-in is needed.\n"
     "Native features beyond the scripture pages: background audio narration with lock-screen controls; "
-    "reading position, listening position and bookmarks saved on the device (tabs 'Đang đọc' / 'Đang nghe'); "
+    "previous/next track navigation in the same audio version; listening history, position and bookmarks saved "
+    "on the device (tabs 'Đang đọc' / 'Đang nghe'); "
     "and progress backup/restore through the share sheet (settings, 'Cài đặt và sao lưu').\n"
-    "To test: open the library, choose Trung Bộ, open MN 1, tap the audio button to play, then lock the device; "
-    "playback continues. Reopen the app to see the saved reading position.\n"
+    "Offline test: install on a clean device in Airplane Mode. The library opens without a download prompt. "
+    "Choose Trung Bộ and open MN 1. The Pali, English and "
+    "project Vietnamese segments remain readable; turn on search to find a passage. Audio streams and requires "
+    "internet. Re-enable the network, play from MN 2, test previous/next, auto-next and saved listening history.\n"
     "Third-party content: reference translations are credited to their translators on every page and on the "
     "Sources page; the Pali root text is public domain (SuttaCentral)."
 )
+WHATS_NEW = {
+    "vi": "Tự chuyển sang bài nghe kế tiếp ổn định hơn khi ứng dụng chạy nền.",
+    "en-US": "Auto-next now continues more reliably during background playback.",
+}
 SCREENSHOT_SETS = {"ios-iphone-6.9": "APP_IPHONE_67", "ios-ipad-13": "APP_IPAD_PRO_3GEN_129"}
 
 
@@ -113,10 +120,26 @@ def app_id() -> str:
     return found[0]["id"]
 
 
-def editable_version(app: str) -> str:
+def editable_version(app: str, version: str = VERSION, create: bool = False) -> str:
     states = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED")
-    return [v for v in get(f"/v1/apps/{app}/appStoreVersions")["data"]
-            if v["attributes"]["appStoreState"] in states][0]["id"]
+    versions = [v for v in get(f"/v1/apps/{app}/appStoreVersions")["data"]
+                if v["attributes"].get("platform") == "IOS"
+                and v["attributes"].get("versionString") == version]
+    if len(versions) > 1:
+        raise AscError(f"expected at most one editable iOS version {version}, found {len(versions)}")
+    if versions:
+        item = versions[0]
+        state = item["attributes"]["appStoreState"]
+        if state in states:
+            return item["id"]
+        raise AscError(f"iOS version {version} is not editable (state {state})")
+    if not create:
+        raise AscError(f"iOS version {version} does not exist yet")
+    created = post("appStoreVersions", "/v1/appStoreVersions", {
+        "platform": "IOS", "versionString": version, "copyright": COPYRIGHT,
+        "releaseType": "AFTER_APPROVAL",
+    }, {"app": rel("apps", app)})
+    return created["data"]["id"]
 
 
 def upsert_localization(list_path: str, type_: str, parent_rel: str, parent_type: str, parent_id: str,
@@ -148,7 +171,7 @@ def set_app_info(app: str) -> None:
 
 
 def set_version(app: str) -> None:
-    vid = editable_version(app)
+    vid = editable_version(app, VERSION, create=True)
     patch("appStoreVersions", f"/v1/appStoreVersions/{vid}", vid,
           {"versionString": VERSION, "copyright": COPYRIGHT, "releaseType": "AFTER_APPROVAL"})
     for key, locale in LOCALES.items():
@@ -158,7 +181,8 @@ def set_version(app: str) -> None:
                             {"description": "\n".join(listing["description"]),
                              "keywords": ",".join(listing["keywords"]),
                              "supportUrl": IDENTITY["urls"]["support"],
-                             "marketingUrl": IDENTITY["urls"]["marketing"]})
+                             "marketingUrl": IDENTITY["urls"]["marketing"],
+                             "whatsNew": WHATS_NEW[locale]})
     src_ver = get(f"/v1/apps/{REVIEW_CONTACT_SOURCE}/appStoreVersions?limit=1")["data"][0]["id"]
     src = get(f"/v1/appStoreVersions/{src_ver}/appStoreReviewDetail")["data"]["attributes"]
     contact = {k: src[k] for k in ("contactFirstName", "contactLastName", "contactPhone", "contactEmail")}
@@ -198,7 +222,7 @@ def set_availability(app: str) -> None:
 
 
 def upload_screenshots(app: str, root: Path) -> None:
-    vid = editable_version(app)
+    vid = editable_version(app, VERSION)
     locs = {l["attributes"]["locale"]: l["id"]
             for l in get(f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]}
     for locale, loc_id in locs.items():
@@ -242,7 +266,7 @@ def status(app: str) -> None:
 
 
 def submit(app: str, build_number: str) -> None:
-    vid = editable_version(app)
+    vid = editable_version(app, VERSION)
     builds = [b for b in get(f"/v1/builds?filter[app]={app}&filter[version]={build_number}")["data"]
               if b["attributes"]["processingState"] == "VALID"]
     if not builds:
@@ -262,7 +286,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit(__doc__)
     app = app_id()
     if argv[0] == "listing":
-        for name, step in [("info", set_app_info), ("version", set_version),
+        for name, step in [("version", set_version), ("info", set_app_info),
                            ("price", set_free_price), ("availability", set_availability)]:
             step(app)
             print(f"{name}=ok", flush=True)

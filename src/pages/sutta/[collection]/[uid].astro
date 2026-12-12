@@ -8,8 +8,7 @@ import YoutubeAudioLinks from '../../../components/YoutubeAudioLinks.astro';
 import SuttaMasthead from '../../../components/SuttaMasthead.astro';
 import SuttaNeighbours from '../../../components/SuttaNeighbours.astro';
 import GroupBreadcrumb from '../../../components/GroupBreadcrumb.astro';
-import { getImage } from 'astro:assets';
-import { coverFor } from '../../../lib/canon/covers';
+import { coverFor, coverPreviewCandidates, COVER_MASTHEAD_FORMAT, COVER_MASTHEAD_QUALITY, COVER_MASTHEAD_WIDTHS } from '../../../lib/canon/covers';
 import { readingMinutes } from '../../../lib/canon/status-label';
 import { loadAudio } from '../../../lib/canon/audio';
 import { youtubeAudioLinksForSutta } from '../../../lib/canon/youtube-audio';
@@ -71,8 +70,9 @@ const neighbourLink = (item?: { uid: string }) => item && { uid: item.uid, title
 const minutesToRead = document.hasProjectData ? readingMinutes(document.segments.map((segment) => segment.vi)) : undefined;
 const cover = coverFor(uid);
 const [summaryLead, ...summaryRest] = summaryParagraphs;
-const socialImage = cover
-  ? { url: new URL((await getImage({ src: cover.image, width: 1200, format: 'jpeg', quality: 80 })).src, Astro.site).href, alt: cover.altVi }
+const socialPreview = cover ? coverPreviewCandidates(cover, COVER_MASTHEAD_WIDTHS, COVER_MASTHEAD_QUALITY, COVER_MASTHEAD_FORMAT).at(-1) : undefined;
+const socialImage = cover && socialPreview
+  ? { url: new URL(withBase(socialPreview.path), Astro.site).href, alt: cover.altVi }
   : undefined;
 const absolute = (path: string) => new URL(withBase(path), Astro.site).href;
 const pageUrl = absolute(`sutta/${collection.code}/${uid}/`);

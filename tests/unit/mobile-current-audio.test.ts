@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentAudioTrack } from '../../apps/mobile/src/current-audio';
+import { audioCollectionFor, cachedAudioPlaylist, currentAudioPlaylist, currentAudioTrack } from '../../apps/mobile/src/current-audio';
 import { trackKey } from '../../src/lib/native/protocol';
 import { siteUrl, track } from '../helpers/mobile';
 
@@ -9,6 +9,18 @@ const manifest = (source = track()) => ({
   pagePath: `/kinh-tang-pali/sutta/mn/${source.uid}/`, versions: [source.version],
 });
 const fetchJson = (data: unknown, status = 200): typeof fetch => async () => new Response(JSON.stringify(data), { status });
+const playlistItem = (source: ReturnType<typeof track>, order: number) => ({
+  uid: source.uid, title: source.title, order,
+  url: source.version.url, duration_seconds: source.version.duration_seconds,
+  scripture_start_seconds: source.version.scripture_start_seconds,
+  review_status: source.version.review_status, versions: [source.version],
+});
+const playlistItemWithChildren = (source: ReturnType<typeof track>, order: number) => {
+  const item = playlistItem(source, order);
+  item.versions.push({ ...source.version, id: 'children', label: 'Trẻ em', kind: 'explanation',
+    url: `https://audio.example.org/${source.uid}-children.mp3` });
+  return item;
+};
 
 test('saved listening refreshes the current website manifest before selecting the same variant', async () => {
   const saved = track();
@@ -22,6 +34,70 @@ test('saved listening refreshes the current website manifest before selecting th
   assert.equal(requested, `${siteUrl}app/audio/mn/mn1.json`);
   assert.equal(resolved.title, current.title);
   assert.notEqual(trackKey(resolved), trackKey(saved));
+});
+
+test('saved listening refreshes a full playlist and gets same-version previous and next tracks', async () => {
+  const saved = track('mn2');
+  const rows = [track('mn1'), { ...track('mn2'), title: 'Kinh MN2 mới' }, track('mn3'), track('mn4')]
+    .map((item, index) => playlistItem(item, index + 1));
+  rows[1].versions[0] = { ...rows[1].versions[0], url: 'https://audio.example.org/mn2-current.mp3' };
+  rows[1].url = rows[1].versions[0].url;
+  const requested: string[] = [];
+  const resolved = await currentAudioPlaylist(saved, siteUrl, async (input, init) => {
+    requested.push(String(input));
+    assert.equal(init?.cache, 'no-cache');
+    return fetchJson(rows)(input, init);
+  });
+  assert.deepEqual(requested, [`${siteUrl}audio-playlists/mn/all.json`]);
+  assert.equal(audioCollectionFor(saved, siteUrl), 'mn');
+  assert.equal(resolved.track.title, 'Kinh MN2 mới');
+  assert.equal(resolved.track.version.url, 'https://audio.example.org/mn2-current.mp3');
+  assert.deepEqual(resolved.previous.map(item => item.uid), ['mn1']);
+  assert.deepEqual(resolved.next.map(item => item.uid), ['mn3', 'mn4']);
+});
+
+test('a live playlist outage falls back to the bundled same-version neighbors', () => {
+  const saved = track('mn2');
+  const current = { ...saved, version: { ...saved.version, url: 'https://audio.example.org/mn2-live.mp3' } };
+  const rows = [track('mn1'), saved, track('mn3'), track('mn4')]
+    .map((item, index) => playlistItem(item, index + 1));
+  const resolved = cachedAudioPlaylist(saved, current, rows, siteUrl);
+  assert.equal(resolved.track.version.url, 'https://audio.example.org/mn2-live.mp3');
+  assert.deepEqual(resolved.previous.map(item => item.uid), ['mn1']);
+  assert.deepEqual(resolved.next.map(item => item.uid), ['mn3', 'mn4']);
+  assert.ok(resolved.next.every(item => item.version.id === saved.version.id));
+});
+
+test('playlist navigation stops at the first neighboring track without the selected version', async () => {
+  const base = track('mn2');
+  const selected = { ...base.version, id: 'children' as const, label: 'Trẻ em', kind: 'explanation' as const,
+    url: 'https://audio.example.org/mn2-children.mp3' };
+  const saved = { ...base, version: selected };
+  const before = track('mn1');
+  const afterGap = track('mn3');
+  const after = track('mn4');
+  const rows = [
+    playlistItemWithChildren(before, 1),
+    playlistItemWithChildren(base, 2),
+    playlistItem(afterGap, 3),
+    playlistItemWithChildren(after, 4),
+  ];
+  const resolved = await currentAudioPlaylist(saved, siteUrl, fetchJson(rows));
+  assert.deepEqual(resolved.previous.map(item => item.uid), ['mn1']);
+  assert.deepEqual(resolved.next, []);
+});
+
+test('a malformed playlist fails closed and a foreign page makes no request', async () => {
+  const saved = track('mn1');
+  const rows = [playlistItem(saved, 1)];
+  await assert.rejects(currentAudioPlaylist(saved, siteUrl, fetchJson([rows[0], rows[0]])), /Invalid playlist track/);
+  let requests = 0;
+  const foreign = { ...saved, pageUrl: 'https://example.org/kinh-tang-pali/sutta/mn/mn1/' };
+  await assert.rejects(currentAudioPlaylist(foreign, siteUrl, async () => {
+    requests++;
+    return new Response();
+  }), /thư viện khác/);
+  assert.equal(requests, 0);
 });
 
 test('removed variants never silently fall back to the original recording', async () => {

@@ -5,10 +5,20 @@ on:
     branches: ['**']
     paths:
       - 'apps/mobile/**'
+      - 'content/**'
+      - 'scripts/build-mobile-text-database.ts'
+      - 'scripts/package-mobile-text-database.py'
+      - 'src/lib/canon/**'
       - 'src/lib/native/**'
       - 'src/lib/audio/**'
+      - 'source/layers.yaml'
+      - 'source/suttacentral.lock.json'
+      - 'source/upstream-manifest.json'
+      - 'package.json'
+      - 'package-lock.json'
       - 'source/design-tokens.json'
       - 'source/brand-mark.json'
+      - 'source/brand-mark-buddha.png'
       - '.github/workflows/mobile-preview.yml'
   workflow_dispatch:
 
@@ -34,21 +44,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The native companion imports shared code and design registries, not
-          # the website's scripture corpus, cover images or generated audio.
+          # Include canonical JSON sources so this workflow builds the same
+          # offline text database as production; images and MP3s stay out.
           sparse-checkout: |
             apps/mobile
+            content
+            scripts/build-mobile-text-database.ts
+            scripts/package-mobile-text-database.py
             src/lib
             source
+            package.json
+            package-lock.json
       - uses: actions/setup-node@v7
         with:
           node-version: '24.22.3'
           cache: npm
-          cache-dependency-path: apps/mobile/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          # React Native's Gradle plugin declares a Java 17 toolchain. Install
+          # that exact toolchain so CI does not need Foojay auto-downloads.
+          java-version: '17'
           cache: gradle
           cache-dependency-path: |
             apps/mobile/package-lock.json
@@ -57,10 +76,21 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Check APK verification against Android signer formats
         run: python3 -m unittest discover -s scripts -p 'test_android_preview.py'
+      - name: Install root build tools
+        working-directory: .
+        run: npm ci --no-audit --no-fund
+      - name: Sync pinned source data
+        working-directory: .
+        run: npm run source:sync:manifest
+      - name: Build the shared offline JSON database
+        working-directory: .
+        run: npm run mobile:database
       - name: Install native dependencies
         run: npm ci --no-audit --no-fund
       - name: Generate the preview Android project
         run: npx expo prebuild --platform android --no-install
+      - name: Use the preinstalled React Native toolchain
+        run: python3 scripts/prepare-gradle-toolchain.py
       - name: Compile a standalone preview APK
         working-directory: apps/mobile/android
         # The Expo template's release variant embeds JS but uses its public

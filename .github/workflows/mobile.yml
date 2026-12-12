@@ -4,13 +4,21 @@ on:
   pull_request:
     paths:
       - 'apps/mobile/**'
-      - 'src/lib/native/**'
+      - 'content/**'
+      - 'scripts/build-mobile-text-database.ts'
+      - 'scripts/package-mobile-text-database.py'
+      - 'src/lib/canon/**'
       - 'src/lib/audio/**'
+      - 'source/layers.yaml'
+      - 'source/suttacentral.lock.json'
+      - 'source/upstream-manifest.json'
+      - 'src/lib/native/**'
       - 'src/components/**'
       - 'src/layouts/**'
       - 'src/pages/**'
       - 'source/design-tokens.json'
       - 'source/brand-mark.json'
+      - 'source/brand-mark-buddha.png'
       - 'tests/unit/native-bridge.test.ts'
       - 'tests/browser/native-bridge.mjs'
       - 'tests/unit/mobile*.test.ts'
@@ -23,13 +31,21 @@ on:
     branches: ['**']
     paths:
       - 'apps/mobile/**'
-      - 'src/lib/native/**'
+      - 'content/**'
+      - 'scripts/build-mobile-text-database.ts'
+      - 'scripts/package-mobile-text-database.py'
+      - 'src/lib/canon/**'
       - 'src/lib/audio/**'
+      - 'source/layers.yaml'
+      - 'source/suttacentral.lock.json'
+      - 'source/upstream-manifest.json'
+      - 'src/lib/native/**'
       - 'src/components/**'
       - 'src/layouts/**'
       - 'src/pages/**'
       - 'source/design-tokens.json'
       - 'source/brand-mark.json'
+      - 'source/brand-mark-buddha.png'
       - 'tests/unit/native-bridge.test.ts'
       - 'tests/browser/native-bridge.mjs'
       - 'tests/unit/mobile*.test.ts'
@@ -79,6 +95,12 @@ jobs:
       - name: Verify reader hydration and native audio handoff in a browser
         working-directory: .
         run: npm run test:native-bridge
+      - name: Sync pinned content for the shared JSON database
+        working-directory: .
+        run: npm run source:sync:manifest
+      - name: Build the offline native reader database
+        working-directory: .
+        run: npm run mobile:database
       - name: Install mobile dependencies
         run: npm ci --no-audit --no-fund
       - name: Check Expo dependency alignment
