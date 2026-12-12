@@ -76,6 +76,20 @@ One hundred videos are public and reconciled. The fourth 25-video quota-day batc
 - At 25 videos per day, the 11,297 remaining tracks require at least 452 quota days, excluding future OAuth interruptions or other platform limits.
 - Human audio-content review remains pending. API reconciliation proves metadata, processing, playlist placement, license state, and media cleanup; it does not prove spoken-content accuracy or human listening approval.
 
+## Rollout evidence — 2026-12-11
+
+The public publication index now records **150 of 11,397** eligible tracks; **11,247 remain**. The fifth 25-video quota-day batch published sequentially and extended the previous 125-record index. It added DN 25 original and English-standard; all five editions for DN 26–29; and DN 30 children, adults, and older-adults.
+
+- The index reconciliation passed for 150 videos, 7 playlists, 150 playlist items, and 32 sutta pages at 2026-12-11 08:51:47 UTC.
+- Website PR [#2228](https://github.com/streamentry/kinh-tang-pali/pull/2228) merged at `8600507e335c6b35af85ce9d32de37360ed060f0`; both exact-head CI checks passed.
+- The first Pages deployment attempts timed out while syncing files. Retrying the failed deploy job on current main succeeded in [run #2402](https://github.com/streamentry/kinh-tang-pali/actions/runs/48762056994). Live checks found the expected YouTube links on DN 25–30 pages, with no missing or unexpected video IDs.
+- The public index records every new item as public with `local_render_removed: true`. A new filesystem scan for this batch has not been performed; confirm per-track records and local files when shell access is available.
+- The last prepared schedule pointed to the next Pacific quota reset at 2026-12-12 08:00 UTC (15:00 ICT). The next-batch plan and operational ledger are local-only and not on main; read their current values before acting.
+- The publisher PIDs and singleton lock are unverified. A shell inspection previously failed automatic approval because the workspace was out of credits. Do not infer that the process stopped, do not start a second uploader, and do not bypass approval.
+- Human audio-content review remains pending. Technical publication checks do not establish human listening approval.
+
+See the [Dec 12 publishing handoff](youtube-audio-publishing-handoff-2026-12-12.md) for the next-agent prompt and operating checklist.
+
 ## Website cross-links — 2026-12-08
 
 The /audio/ page links to the English and Vietnamese Internet Archive collections. Each\nsutta page links to published YouTube editions from the newest date-stamped index in\ndocs/, and only when the index has a complete successful API reconciliation and the\nrecord confirms public visibility, successful processing, and a verified thumbnail. The\nVietnamese Archive.org description already links to the project site. The English item\ndescription still needs that backlink; its page reports an active derive task, so edit it\nonly after that task clears and an Archive.org account is connected.
