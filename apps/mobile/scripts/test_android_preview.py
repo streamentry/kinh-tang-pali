@@ -290,7 +290,7 @@ class ExternalSurfaceTests(unittest.TestCase):
 
 
 class AppStoreReviewReplacementTests(unittest.TestCase):
-    def test_removes_only_the_expected_waiting_build_after_replacement_is_valid(self):
+    def test_cancels_only_the_expected_one_item_waiting_submission(self):
         item = {"id": "old-item", "relationships": {
             "appStoreVersion": {"data": {"type": "appStoreVersions", "id": "version-id"}},
         }}
@@ -307,10 +307,7 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
         pending = {"data": [{"id": "submission", "attributes": {"state": "WAITING_FOR_REVIEW"}}]}
         calls = []
         reads = []
-        deleted = False
-
         def get(path):
-            nonlocal deleted
             reads.append(path)
             if path.startswith("/v1/builds?filter[app]=app&filter[version]=9"):
                 return replacement
@@ -323,17 +320,20 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
             if path == "/v1/builds/build-8":
                 return {"data": {"attributes": {"version": "8"}}}
             if path.endswith("items?limit=200"):
-                return {"data": [] if deleted else [item]}
+                return {"data": [item]}
+            if path == "/v1/reviewSubmissions/submission":
+                return {"data": {"attributes": {"state": "COMPLETE"}}}
             if path == "/v1/appStoreVersions/version-id":
-                return {"data": {"attributes": {"appStoreState": "PREPARE_FOR_SUBMISSION"}}}
+                return {"data": {"attributes": {"appStoreState": "DEVELOPER_REJECTED"}}}
             raise AssertionError(f"unexpected API read {path}")
 
         def request(method, path, body=None, ok=(200, 201, 204)):
-            nonlocal deleted
-            calls.append((method, path))
-            if method == "DELETE" and path == "/v1/reviewSubmissionItems/old-item":
-                deleted = True
-                return {}
+            calls.append((method, path, body))
+            if method == "PATCH" and path == "/v1/reviewSubmissions/submission":
+                self.assertEqual(body, {"data": {
+                    "type": "reviewSubmissions", "id": "submission", "attributes": {"canceled": True},
+                }})
+                return {"data": {"attributes": {"state": "COMPLETE"}}}
             raise AssertionError(f"unexpected API mutation {method} {path}")
 
         module_globals = asc_module["replace_pending_review_build"].__globals__
@@ -343,7 +343,8 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
             asc_module["replace_pending_review_build"]("app", "8", "9")
         finally:
             module_globals["get"], module_globals["request"] = old_get, old_request
-        self.assertEqual(calls, [("DELETE", "/v1/reviewSubmissionItems/old-item")])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][:2], ("PATCH", "/v1/reviewSubmissions/submission"))
         self.assertIn("/v1/appStoreVersions/version-id/build", reads)
 
     def test_requires_a_valid_higher_replacement_build_before_any_deletion(self):
@@ -358,6 +359,46 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
         finally:
             module_globals["get"], module_globals["request"] = old_get, old_request
         self.assertEqual(calls, [])
+
+    def test_refuses_to_cancel_a_review_submission_with_other_items(self):
+        item = {"id": "old-item", "relationships": {
+            "appStoreVersion": {"data": {"type": "appStoreVersions", "id": "version-id"}},
+        }}
+        other = {"id": "other-item"}
+        version = {"id": "version-id", "type": "appStoreVersions", "attributes": {"versionString": "1.0.5"}}
+        replacement = {"data": [{
+            "id": "build-9", "attributes": {"version": "9", "processingState": "VALID"},
+            "relationships": {"preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": "pre-release"}}},
+        }], "included": [{
+            "id": "pre-release", "type": "preReleaseVersions", "attributes": {"version": "1.0.5"},
+        }]}
+        mutations = []
+
+        def get(path):
+            if path.startswith("/v1/builds?filter[app]=app&filter[version]=9"):
+                return replacement
+            if path.startswith("/v1/apps/app/reviewSubmissions?"):
+                return {"data": [{"id": "submission", "attributes": {"state": "WAITING_FOR_REVIEW"}}]}
+            if path.endswith("items?include=appStoreVersion&limit=200"):
+                return {"data": [item, other], "included": [version]}
+            if path == "/v1/appStoreVersions/version-id/build":
+                return {"data": {"id": "build-8"}}
+            if path == "/v1/builds/build-8":
+                return {"data": {"attributes": {"version": "8"}}}
+            if path.endswith("items?limit=200"):
+                return {"data": [item, other]}
+            raise AssertionError(f"unexpected API read {path}")
+
+        module_globals = asc_module["replace_pending_review_build"].__globals__
+        old_get, old_request = module_globals["get"], module_globals["request"]
+        try:
+            module_globals["get"] = get
+            module_globals["request"] = lambda *args, **kwargs: mutations.append(args)
+            with self.assertRaisesRegex(RuntimeError, "contains other items"):
+                asc_module["replace_pending_review_build"]("app", "8", "9")
+        finally:
+            module_globals["get"], module_globals["request"] = old_get, old_request
+        self.assertEqual(mutations, [])
 
     def test_keeps_review_item_when_current_version_has_no_build(self):
         item = {"id": "old-item", "relationships": {
