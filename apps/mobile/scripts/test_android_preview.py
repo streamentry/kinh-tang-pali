@@ -17,7 +17,8 @@ SmokeFailure = smoke_module["SmokeFailure"]
 language_from_locales = smoke_module["language_from_locales"]
 find_play_button_with_visible_info = smoke_module["find_play_button_with_visible_info"]
 play_screenshot_files = runpy.run_path(str(Path(__file__).with_name("store_media.py")))["screenshot_files"]
-asc_locale_screenshots = runpy.run_path(str(Path(__file__).with_name("store_asc.py")))["locale_screenshots"]
+asc_module = runpy.run_path(str(Path(__file__).with_name("store_asc.py")))
+asc_locale_screenshots = asc_module["locale_screenshots"]
 play_listing_screenshots = runpy.run_path(str(Path(__file__).with_name("store_play.py")))["listing_screenshots"]
 EXPECTED = "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c"
 OTHER = "0123456789abcdef" * 4
@@ -279,6 +280,73 @@ class ExternalSurfaceTests(unittest.TestCase):
         self.assertEqual(commands, [("shell", "input", "keyevent", "KEYCODE_BACK")])
         self.assertEqual(snapshots, ["settings-restored"])
         self.assertEqual(smoke.report["screenshot_failures"][0]["name"], "document-picker")
+
+
+class AppStoreReviewReplacementTests(unittest.TestCase):
+    def test_removes_only_the_expected_waiting_build_after_replacement_is_valid(self):
+        item = {"id": "old-item", "relationships": {
+            "appStoreVersion": {"data": {"type": "appStoreVersions", "id": "version-id"}},
+        }}
+        version = {
+            "id": "version-id", "type": "appStoreVersions",
+            "attributes": {"versionString": "1.0.5", "appStoreState": "WAITING_FOR_REVIEW"},
+            "relationships": {"build": {"data": {"type": "builds", "id": "build-8"}}},
+        }
+        replacement = {"data": [{
+            "id": "build-9", "attributes": {"version": "9", "processingState": "VALID"},
+            "relationships": {"preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": "pre-release"}}},
+        }], "included": [{
+            "id": "pre-release", "type": "preReleaseVersions", "attributes": {"version": "1.0.5"},
+        }]}
+        pending = {"data": [{"id": "submission", "attributes": {"state": "WAITING_FOR_REVIEW"}}]}
+        calls = []
+        deleted = False
+
+        def get(path):
+            nonlocal deleted
+            if path.startswith("/v1/builds?filter[app]=app&filter[version]=9"):
+                return replacement
+            if path.startswith("/v1/apps/app/reviewSubmissions?"):
+                return pending
+            if path.endswith("items?include=appStoreVersion&limit=200"):
+                return {"data": [item], "included": [version]}
+            if path == "/v1/builds/build-8":
+                return {"data": {"attributes": {"version": "8"}}}
+            if path.endswith("items?limit=200"):
+                return {"data": [] if deleted else [item]}
+            if path == "/v1/appStoreVersions/version-id":
+                return {"data": {"attributes": {"appStoreState": "PREPARE_FOR_SUBMISSION"}}}
+            raise AssertionError(f"unexpected API read {path}")
+
+        def request(method, path, body=None, ok=(200, 201, 204)):
+            nonlocal deleted
+            calls.append((method, path))
+            if method == "DELETE" and path == "/v1/reviewSubmissionItems/old-item":
+                deleted = True
+                return {}
+            raise AssertionError(f"unexpected API mutation {method} {path}")
+
+        module_globals = asc_module["replace_pending_review_build"].__globals__
+        old_get, old_request = module_globals["get"], module_globals["request"]
+        try:
+            module_globals["get"], module_globals["request"] = get, request
+            asc_module["replace_pending_review_build"]("app", "8", "9")
+        finally:
+            module_globals["get"], module_globals["request"] = old_get, old_request
+        self.assertEqual(calls, [("DELETE", "/v1/reviewSubmissionItems/old-item")])
+
+    def test_requires_a_valid_higher_replacement_build_before_any_deletion(self):
+        module_globals = asc_module["replace_pending_review_build"].__globals__
+        old_get, old_request = module_globals["get"], module_globals["request"]
+        calls = []
+        try:
+            module_globals["get"] = lambda path: {"data": []}
+            module_globals["request"] = lambda *args, **kwargs: calls.append(args)
+            with self.assertRaisesRegex(RuntimeError, "replacement build 9 is not processed"):
+                asc_module["replace_pending_review_build"]("app", "8", "9")
+        finally:
+            module_globals["get"], module_globals["request"] = old_get, old_request
+        self.assertEqual(calls, [])
 
 
 class LanguageSmokeTests(unittest.TestCase):

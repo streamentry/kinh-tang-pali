@@ -342,6 +342,9 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
   App Privacy không có API, khai trong App Store Connect. `store_play.py` đẩy listing,
   đồ họa, bundle và bản phát hành production; bản đầu tiên chỉ được để `draft` và gửi
   duyệt từ Play Console. Các khai báo App content của Play cũng làm trong Console.
+- Khi thay một build đang chờ duyệt, chỉ chạy
+  `python3 scripts/store_asc.py replace-review <old-build> <new-build>` sau khi build mới
+  ở trạng thái `VALID`. Lệnh kiểm tra đúng phiên bản và build, rồi gỡ đúng item đang chờ.
 - `AudioPlayer.playbackRate` của expo-audio trên iOS không gán được; dùng `setPlaybackRate`.
 - Website native bridge vẫn có test riêng cho các client web khác; app reader không
   dùng WebView hay bridge để mở văn bản.

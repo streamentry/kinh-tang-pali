@@ -5,6 +5,7 @@
     python3 scripts/store_asc.py listing             # info, localizations, age, price, availability
     python3 scripts/store_asc.py screenshots <dir>   # <dir>/ios-iphone-6.9/*.png, <dir>/ios-ipad-13/*.png
     python3 scripts/store_asc.py status              # build processing + version state
+    python3 scripts/store_asc.py replace-review <old-build> <new-build>  # remove the exact superseded review item
     python3 scripts/store_asc.py submit <build>      # attach build N and submit for review
 
 Owner-confirmed declarations (2026-12-02): the app shows third-party content (reference
@@ -280,6 +281,71 @@ def status(app: str) -> None:
         print("version", a["versionString"], a["appStoreState"], a.get("releaseType"))
 
 
+def replace_pending_review_build(app: str, old_build: str, new_build: str) -> None:
+    if (not old_build.isdigit() or not new_build.isdigit()
+            or int(old_build) < 1 or int(new_build) <= int(old_build)):
+        raise AscError("Build numbers must be positive, and the replacement build must be higher.")
+    replacement_response = get(
+        f"/v1/builds?filter[app]={app}&filter[version]={new_build}&include=preReleaseVersion&limit=200"
+    )
+    replacement = [b for b in replacement_response["data"] if b["attributes"].get("processingState") == "VALID"]
+    if len(replacement) != 1:
+        raise AscError(f"replacement build {new_build} is not processed (VALID) yet")
+    build = replacement[0]
+    version_id = build.get("relationships", {}).get("preReleaseVersion", {}).get("data", {}).get("id")
+    pre_release_version = next(
+        (item for item in replacement_response.get("included", [])
+         if item.get("type") == "preReleaseVersions" and item.get("id") == version_id),
+        None,
+    )
+    if version_id and pre_release_version is None:
+        pre_release_version = get(f"/v1/preReleaseVersions/{version_id}").get("data")
+    if not pre_release_version or pre_release_version.get("attributes", {}).get("version") != VERSION:
+        raise AscError(f"replacement build {new_build} is not for App Store version {VERSION}")
+
+    submissions = get(f"/v1/apps/{app}/reviewSubmissions?filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW&limit=200")["data"]
+    candidates: list[tuple[str, str, str]] = []
+    for submission in submissions:
+        submission_id = submission["id"]
+        response = get(f"/v1/reviewSubmissions/{submission_id}/items?include=appStoreVersion&limit=200")
+        items = response.get("data", [])
+        included = {item["id"]: item for item in response.get("included", [])
+                    if item.get("type") == "appStoreVersions"}
+        for item in items:
+            version_id = item.get("relationships", {}).get("appStoreVersion", {}).get("data", {}).get("id")
+            if not version_id:
+                continue
+            version = included.get(version_id)
+            if version is None:
+                version = get(f"/v1/appStoreVersions/{version_id}").get("data", {})
+            attributes = version.get("attributes", {})
+            if attributes.get("versionString") != VERSION:
+                continue
+            build_id = version.get("relationships", {}).get("build", {}).get("data", {}).get("id")
+            if not build_id:
+                raise AscError(f"iOS version {VERSION} has no attached build; refusing to remove a review item")
+            current_build = get(f"/v1/builds/{build_id}").get("data", {}).get("attributes", {}).get("version")
+            if str(current_build) == old_build:
+                candidates.append((submission_id, item["id"], version_id))
+
+    if len(candidates) != 1:
+        raise AscError(f"expected one waiting review item for {VERSION} build {old_build}, found {len(candidates)}")
+    submission_id, item_id, version_id = candidates[0]
+    matching_submission = next(s for s in submissions if s["id"] == submission_id)
+    if matching_submission.get("attributes", {}).get("state") != "WAITING_FOR_REVIEW":
+        raise AscError("the matching review submission is no longer waiting; refusing to remove it")
+    items = get(f"/v1/reviewSubmissions/{submission_id}/items?limit=200").get("data", [])
+    if len(items) != 1 or items[0].get("id") != item_id:
+        raise AscError("the review submission contains other items; refusing to alter the submission")
+
+    request("DELETE", f"/v1/reviewSubmissionItems/{item_id}")
+    remaining = get(f"/v1/reviewSubmissions/{submission_id}/items?limit=200").get("data", [])
+    if any(item.get("id") == item_id for item in remaining):
+        raise AscError(f"App Store Connect still lists review item {item_id} after removal")
+    version_state = get(f"/v1/appStoreVersions/{version_id}").get("data", {}).get("attributes", {}).get("appStoreState")
+    print(f"removed {VERSION} build {old_build} review item; replacement build {new_build} is VALID; version state {version_state}")
+
+
 def submit(app: str, build_number: str) -> None:
     vid = editable_version(app, VERSION)
     builds = [b for b in get(f"/v1/builds?filter[app]={app}&filter[version]={build_number}")["data"]
@@ -297,7 +363,7 @@ def submit(app: str, build_number: str) -> None:
 
 
 def main(argv: list[str]) -> int:
-    if not argv or argv[0] not in {"listing", "screenshots", "status", "submit"}:
+    if not argv or argv[0] not in {"listing", "screenshots", "status", "replace-review", "submit"}:
         raise SystemExit(__doc__)
     app = app_id()
     if argv[0] == "listing":
@@ -309,8 +375,14 @@ def main(argv: list[str]) -> int:
         upload_screenshots(app, Path(argv[1]))
     elif argv[0] == "status":
         status(app)
-    else:
+    elif argv[0] == "replace-review":
+        if len(argv) != 3:
+            raise SystemExit(__doc__)
+        replace_pending_review_build(app, argv[1], argv[2])
+    elif argv[0] == "submit" and len(argv) == 2:
         submit(app, argv[1])
+    else:
+        raise SystemExit(__doc__)
     return 0
 
 
