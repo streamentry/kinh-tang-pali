@@ -328,6 +328,12 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
 - Build có chữ ký dựng trên máy: `scripts/release-ios.sh` (Xcode, chữ ký phân phối của
   team trong `app.config.ts`) và `scripts/release-android.sh` (AAB ký bằng upload key;
   Google ký lại bằng app signing key qua Play App Signing).
+- Nếu keychain có nhiều chứng thư phân phối cùng tên, đặt `IOS_SIGNING_CERTIFICATE`
+  thành SHA-1 của chứng thư nằm trong provisioning profile App Store. Mặc định theo
+  tên có thể chọn nhầm chứng thư khác cùng team.
+- Nếu macOS keychain có nhiều chứng thư phân phối cùng tên, đặt
+  `IOS_SIGNING_CERTIFICATE` thành SHA-1 của chứng thư nằm trong provisioning profile.
+  Script mặc định chọn theo tên `iPhone Distribution`, có thể không khớp profile.
 - Khóa API và upload key nằm **ngoài repo**. Với Android, `store.env` chứa quyền gọi Play API;
   `signing.env` riêng lấy từ bản sao lưu khóa chứa đường dẫn keystore và mật khẩu upload.
   Source `store.env` trước, rồi source `signing.env` để cấu hình chữ ký có hiệu lực.
