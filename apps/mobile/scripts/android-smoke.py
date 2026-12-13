@@ -350,7 +350,8 @@ class Smoke:
         print("RECOVERED Pixel Launcher ANR; app process is still alive.", flush=True)
         return True
 
-    def wait_for(self, name: str, *labels: str, timeout: float = 35) -> ET.Element:
+    def wait_for(self, name: str, *labels: str, timeout: float = 35,
+                 interrupted_home_tap: int | None = None) -> ET.Element:
         until = min(self.deadline, time.monotonic() + timeout)
         last_problem = "No UI hierarchy returned."
         while time.monotonic() < until:
@@ -368,6 +369,14 @@ class Smoke:
                     print(f"PASS {name}: {' | '.join(labels)}", flush=True)
                     return root
                 last_problem = "Missing native labels: " + ", ".join(missing)
+                # The system launcher dialog can consume a tap after the UI dump.
+                # Only replay navigation if Home is still visible after recovery.
+                if (interrupted_home_tap is not None
+                        and len(self.report["emulator_recoveries"]) > interrupted_home_tap
+                        and find_label(root, self.args.package, self.copy("open_library")) is not None
+                        and find_label(root, self.args.package, self.copy("choose_sutta")) is not None):
+                    interrupted_home_tap = None
+                    self.tap_observed(root, self.copy("open_library"))
             except (SmokeFailure, ET.ParseError) as error:
                 last_problem = str(error)
             time.sleep(0.5)
@@ -614,8 +623,10 @@ class Smoke:
         self.report["first_launch_seconds"] = round(time.monotonic() - first_launch, 2)
         self.report["language_detection"]["first_launch_ui"] = self.language
         if self.language == "en":
+            recoveries = len(self.report["emulator_recoveries"])
             self.tap(home, self.copy("open_library"))
-            library = self.wait_for("01a-library-english-first", "Five Nikāyas", "The Root of All Things")
+            library = self.wait_for("01a-library-english-first", "Five Nikāyas", "The Root of All Things",
+                                    interrupted_home_tap=recoveries, timeout=60)
             if find_label(library, self.args.package, "Kinh Pháp Môn Căn Bản") is not None:
                 raise SmokeFailure("The English first-launch library showed a Vietnamese sutta title.")
             self.tap(library, "The Root of All Things")
