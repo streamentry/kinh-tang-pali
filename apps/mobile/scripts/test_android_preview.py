@@ -169,6 +169,13 @@ class ProcessCheckTests(unittest.TestCase):
         with patch("time.sleep"):
             smoke.assert_alive()
 
+    def test_retries_pidof_exit_one_until_app_process_starts(self):
+        smoke = self.make_smoke([
+            SmokeFailure("ADB command failed (1): shell pidof -s app"), b"1234",
+        ])
+        with patch("time.sleep"):
+            smoke.assert_alive()
+
     def test_persistent_adb_timeouts_are_not_reported_as_a_confirmed_app_exit(self):
         smoke = self.make_smoke([
             SmokeFailure("ADB command timed out after 10.0s"),
@@ -177,8 +184,8 @@ class ProcessCheckTests(unittest.TestCase):
         with patch("time.sleep"), self.assertRaisesRegex(SmokeFailure, "Could not confirm app process app through ADB"):
             smoke.assert_alive()
 
-    def test_two_empty_pidof_responses_fail_closed(self):
-        smoke = self.make_smoke([b"", b""])
+    def test_repeated_empty_pidof_responses_fail_closed(self):
+        smoke = self.make_smoke([b""] * 12)
         with patch("time.sleep"), self.assertRaisesRegex(SmokeFailure, "pidof returned no process ID"):
             smoke.assert_alive()
 

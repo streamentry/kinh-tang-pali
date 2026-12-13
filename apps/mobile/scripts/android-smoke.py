@@ -304,19 +304,32 @@ class Smoke:
 
     def assert_alive(self):
         last_problem = "pidof returned no process ID."
-        for attempt in range(2):
+        consecutive_timeouts = 0
+        for attempt in range(12):
             try:
-                pid = self.command("shell", "pidof", "-s", self.args.package, timeout=10).strip()
+                pid = self.command("shell", "pidof", "-s", self.args.package, timeout=3).strip()
                 if pid:
                     return
                 last_problem = "pidof returned no process ID."
+                consecutive_timeouts = 0
             except SmokeFailure as error:
                 last_problem = str(error)
-                if "timed out" not in last_problem:
+                if "timed out" in last_problem:
+                    consecutive_timeouts += 1
+                    if consecutive_timeouts >= 2:
+                        raise SmokeFailure(
+                            f"Could not confirm app process {self.args.package} through ADB. Inspect logcat.txt. {last_problem}"
+                        ) from error
+                elif (
+                    ("pidof" in last_problem and "failed (" in last_problem)
+                    or "device offline" in last_problem
+                ):
+                    consecutive_timeouts = 0
+                else:
                     raise SmokeFailure(f"Could not confirm app process {self.args.package}. Inspect logcat.txt. {last_problem}") from error
-            if attempt == 0:
+            if attempt < 11:
                 time.sleep(0.5)
-        raise SmokeFailure(f"Could not confirm app process {self.args.package} through ADB. Inspect logcat.txt. {last_problem}")
+        raise SmokeFailure(f"Could not confirm app process {self.args.package}. Inspect logcat.txt. {last_problem}")
 
     def dump(self, cleanup: bool = False) -> tuple[ET.Element, bytes]:
         remote = "/data/local/tmp/kinh-tang-pali-smoke.xml"
