@@ -297,7 +297,6 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
         version = {
             "id": "version-id", "type": "appStoreVersions",
             "attributes": {"versionString": "1.0.5", "appStoreState": "WAITING_FOR_REVIEW"},
-            "relationships": {"build": {"data": {"type": "builds", "id": "build-8"}}},
         }
         replacement = {"data": [{
             "id": "build-9", "attributes": {"version": "9", "processingState": "VALID"},
@@ -307,16 +306,20 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
         }]}
         pending = {"data": [{"id": "submission", "attributes": {"state": "WAITING_FOR_REVIEW"}}]}
         calls = []
+        reads = []
         deleted = False
 
         def get(path):
             nonlocal deleted
+            reads.append(path)
             if path.startswith("/v1/builds?filter[app]=app&filter[version]=9"):
                 return replacement
             if path.startswith("/v1/apps/app/reviewSubmissions?"):
                 return pending
             if path.endswith("items?include=appStoreVersion&limit=200"):
                 return {"data": [item], "included": [version]}
+            if path == "/v1/appStoreVersions/version-id/build":
+                return {"data": {"type": "builds", "id": "build-8"}}
             if path == "/v1/builds/build-8":
                 return {"data": {"attributes": {"version": "8"}}}
             if path.endswith("items?limit=200"):
@@ -341,6 +344,7 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
         finally:
             module_globals["get"], module_globals["request"] = old_get, old_request
         self.assertEqual(calls, [("DELETE", "/v1/reviewSubmissionItems/old-item")])
+        self.assertIn("/v1/appStoreVersions/version-id/build", reads)
 
     def test_requires_a_valid_higher_replacement_build_before_any_deletion(self):
         module_globals = asc_module["replace_pending_review_build"].__globals__
@@ -354,6 +358,44 @@ class AppStoreReviewReplacementTests(unittest.TestCase):
         finally:
             module_globals["get"], module_globals["request"] = old_get, old_request
         self.assertEqual(calls, [])
+
+    def test_keeps_review_item_when_current_version_has_no_build(self):
+        item = {"id": "old-item", "relationships": {
+            "appStoreVersion": {"data": {"type": "appStoreVersions", "id": "version-id"}},
+        }}
+        version = {"id": "version-id", "type": "appStoreVersions", "attributes": {"versionString": "1.0.5"}}
+        replacement = {"data": [{
+            "id": "build-9", "attributes": {"version": "9", "processingState": "VALID"},
+            "relationships": {"preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": "pre-release"}}},
+        }], "included": [{
+            "id": "pre-release", "type": "preReleaseVersions", "attributes": {"version": "1.0.5"},
+        }]}
+        reads = []
+        mutations = []
+
+        def get(path):
+            reads.append(path)
+            if path.startswith("/v1/builds?filter[app]=app&filter[version]=9"):
+                return replacement
+            if path.startswith("/v1/apps/app/reviewSubmissions?"):
+                return {"data": [{"id": "submission", "attributes": {"state": "WAITING_FOR_REVIEW"}}]}
+            if path.endswith("items?include=appStoreVersion&limit=200"):
+                return {"data": [item], "included": [version]}
+            if path == "/v1/appStoreVersions/version-id/build":
+                return {"data": None}
+            raise AssertionError(f"unexpected API read {path}")
+
+        module_globals = asc_module["replace_pending_review_build"].__globals__
+        old_get, old_request = module_globals["get"], module_globals["request"]
+        try:
+            module_globals["get"] = get
+            module_globals["request"] = lambda *args, **kwargs: mutations.append(args)
+            with self.assertRaisesRegex(RuntimeError, "has no attached build"):
+                asc_module["replace_pending_review_build"]("app", "8", "9")
+        finally:
+            module_globals["get"], module_globals["request"] = old_get, old_request
+        self.assertIn("/v1/appStoreVersions/version-id/build", reads)
+        self.assertEqual(mutations, [])
 
 
 class LanguageSmokeTests(unittest.TestCase):

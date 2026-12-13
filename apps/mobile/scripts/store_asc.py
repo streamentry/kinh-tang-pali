@@ -321,7 +321,11 @@ def replace_pending_review_build(app: str, old_build: str, new_build: str) -> No
             attributes = version.get("attributes", {})
             if attributes.get("versionString") != VERSION:
                 continue
-            build_id = version.get("relationships", {}).get("build", {}).get("data", {}).get("id")
+            build_link = version.get("relationships", {}).get("build", {}).get("data")
+            build_id = build_link.get("id") if isinstance(build_link, dict) else None
+            if not build_id:
+                build_link = get(f"/v1/appStoreVersions/{version_id}/build").get("data") or {}
+                build_id = build_link.get("id") if isinstance(build_link, dict) else None
             if not build_id:
                 raise AscError(f"iOS version {VERSION} has no attached build; refusing to remove a review item")
             current_build = get(f"/v1/builds/{build_id}").get("data", {}).get("attributes", {}).get("version")
