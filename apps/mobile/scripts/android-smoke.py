@@ -725,6 +725,7 @@ class Smoke:
         library = self.wait_for("07-search-matching-results", "Kinh Pháp Môn Căn Bản")
         self.command("shell", "input", "keyevent", "KEYCODE_DEL", "KEYCODE_DEL", "KEYCODE_DEL")
         library = self.wait_for("07-search-cleared-by-keyboard", "Kinh Pháp Môn Căn Bản")
+        library = self.tap(library, "Tìm trong toàn bộ kinh văn")
         self.command("shell", "input", "text", "zzzxqv")
         # Dismiss the keyboard so the empty-state message is within the visible
         # viewport before checking it and its clear-search action.
