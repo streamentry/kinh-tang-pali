@@ -391,15 +391,29 @@ class Smoke:
             raise SmokeFailure("The reader showed a first-run download/preparation state: " + ", ".join(found))
 
     def tap(self, root: ET.Element, label: str):
-        # Layout can settle after a screen first exposes its labels, especially
-        # when Android applies the status-bar inset. Tap from a fresh tree.
-        current, _ = self.dump()
-        node = find_label(current, self.args.package, label)
-        rectangle = bounds(node) if node is not None else None
-        if not rectangle:
-            raise SmokeFailure(f"Cannot tap native control {label!r}: no observed bounds.")
-        left, top, right, bottom = rectangle
-        self.command("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+        # A fresh dump avoids stale coordinates after layout settles. UIAutomator
+        # can briefly return a hierarchy with labels but no bounds after a
+        # launcher recovery, so retry that transient state before failing.
+        until = min(self.deadline, time.monotonic() + 4)
+        last_problem = "No UI hierarchy returned."
+        while time.monotonic() < until:
+            try:
+                current, _ = self.dump()
+                if self.recover_launcher_anr(current):
+                    last_problem = "Recovered a Pixel Launcher ANR while the app process remained alive."
+                    time.sleep(0.5)
+                    continue
+                node = find_label(current, self.args.package, label)
+                rectangle = bounds(node) if node is not None else None
+                if rectangle:
+                    left, top, right, bottom = rectangle
+                    self.command("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+                    return
+                last_problem = f"Control {label!r} is not yet visible or has no accessibility bounds."
+            except (SmokeFailure, ET.ParseError) as error:
+                last_problem = str(error)
+            time.sleep(0.25)
+        raise SmokeFailure(f"Cannot tap native control {label!r} after waiting for accessibility bounds. {last_problem}")
 
     def dismiss_external_surface(self, name: str, *labels: str) -> ET.Element:
         for _ in range(3):

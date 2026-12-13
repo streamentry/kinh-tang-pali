@@ -3,8 +3,11 @@
 from pathlib import Path
 import runpy
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 verify_signer = runpy.run_path(str(Path(__file__).with_name("verify-android-preview.py")))["verify_signer"]
@@ -51,6 +54,60 @@ class LauncherRecoveryTests(unittest.TestCase):
         )
         self.assertFalse(smoke.recover_launcher_anr(root))
         self.assertEqual(commands, [])
+
+
+class TapReliabilityTests(unittest.TestCase):
+    def make_smoke(self, roots):
+        smoke = Smoke.__new__(Smoke)
+        smoke.args = SimpleNamespace(package="app")
+        smoke.deadline = time.monotonic() + 5
+        smoke.report = {"emulator_recoveries": []}
+        pending = iter(roots)
+        smoke.dump = lambda cleanup=False: next(pending)
+        commands = []
+        smoke.command = lambda *args, **kwargs: commands.append(args)
+        return smoke, commands
+
+    def test_tap_retries_a_fresh_tree_until_target_bounds_are_available(self):
+        no_bounds = ET.fromstring(
+            '<hierarchy><node package="app" text="">'
+            '<node package="app" text="Settings and backup" class="android.widget.Button" />'
+            '</node></hierarchy>'
+        )
+        visible = ET.fromstring(
+            '<hierarchy><node package="app" text="">'
+            '<node package="app" text="Settings and backup" class="android.widget.Button" '
+            'bounds="[10,20][110,70]" />'
+            '</node></hierarchy>'
+        )
+        smoke, commands = self.make_smoke([(no_bounds, b""), (visible, b"")])
+        with patch("time.sleep"):
+            smoke.tap(no_bounds, "Settings and backup")
+        self.assertEqual(commands, [("shell", "input", "tap", "60", "45")])
+
+    def test_tap_recovers_a_launcher_anr_then_uses_fresh_app_bounds(self):
+        launcher = ET.fromstring(
+            '<hierarchy><node package="android" text="">'
+            '<node package="android" text="Pixel Launcher isn&apos;t responding" '
+            'class="android.widget.TextView" bounds="[133,1068][947,1131]" />'
+            '<node package="android" text="Wait" class="android.widget.Button" '
+            'bounds="[70,1296][1010,1422]" />'
+            '</node></hierarchy>'
+        )
+        app = ET.fromstring(
+            '<hierarchy><node package="app" text="">'
+            '<node package="app" text="Settings and backup" class="android.widget.Button" '
+            'bounds="[10,20][110,70]" />'
+            '</node></hierarchy>'
+        )
+        smoke, commands = self.make_smoke([(launcher, b""), (app, b"")])
+        with patch("time.sleep"):
+            smoke.tap(launcher, "Settings and backup")
+        self.assertEqual(commands, [
+            ("shell", "input", "tap", "540", "1359"),
+            ("shell", "input", "tap", "60", "45"),
+        ])
+        self.assertEqual(len(smoke.report["emulator_recoveries"]), 1)
 
 
 class LanguageSmokeTests(unittest.TestCase):
