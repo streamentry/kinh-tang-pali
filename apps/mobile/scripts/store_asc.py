@@ -49,7 +49,8 @@ AGE_BOOLS = ["advertising", "ageAssurance", "gambling", "healthOrWellnessTopics"
 REVIEW_NOTES = (
     "Kinh Tang Pali is a reading and listening companion for the Pali Canon (Buddhist scripture) in Vietnamese, "
     "with Pali and English shown alongside. No sign-in is needed.\n"
-    "The interface detects English or Vietnamese on first launch and can be changed in Settings > Language.\n"
+    "The interface detects English or Vietnamese on first launch and can be changed in Settings > Language. "
+    "English opens the available English passages by default; Vietnamese opens Việt 2026.\n"
     "Native features beyond the scripture pages: background audio narration with lock-screen controls; "
     "previous/next track navigation in the same audio version; listening history, position and bookmarks saved "
     "on the device. Recent reading and listening appear on Home; bookmarks and full history are under Saved. "
@@ -62,8 +63,8 @@ REVIEW_NOTES = (
     "Sources page; the Pali root text is public domain (SuttaCentral)."
 )
 WHATS_NEW = {
-    "vi": "Có gợi ý bài kinh ngắn mỗi ngày. Giao diện tự nhận diện Anh/Việt lần đầu; đổi trong Cài đặt.",
-    "en-US": "Get a short sutta suggestion each day. The app detects English or Vietnamese on first launch; change it in Settings.",
+    "vi": "English mở bản Anh có sẵn theo mặc định; tiếng Việt mở Việt 2026. Giao diện tự nhận diện lần đầu.",
+    "en-US": "English now opens available English passages by default; Vietnamese opens Việt 2026. The interface detects your device language on first launch.",
 }
 SCREENSHOT_SETS = {"ios-iphone-6.9": "APP_IPHONE_67", "ios-ipad-13": "APP_IPAD_PRO_3GEN_129"}
 ASC_LOCALE_KEYS = {locale: key for key, locale in LOCALES.items()}

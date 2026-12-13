@@ -11,9 +11,11 @@ from unittest.mock import patch
 
 
 verify_signer = runpy.run_path(str(Path(__file__).with_name("verify-android-preview.py")))["verify_signer"]
-Smoke = runpy.run_path(str(Path(__file__).with_name("android-smoke.py")))["Smoke"]
-language_from_locales = runpy.run_path(str(Path(__file__).with_name("android-smoke.py")))["language_from_locales"]
-find_play_button_with_visible_info = runpy.run_path(str(Path(__file__).with_name("android-smoke.py")))["find_play_button_with_visible_info"]
+smoke_module = runpy.run_path(str(Path(__file__).with_name("android-smoke.py")))
+Smoke = smoke_module["Smoke"]
+SmokeFailure = smoke_module["SmokeFailure"]
+language_from_locales = smoke_module["language_from_locales"]
+find_play_button_with_visible_info = smoke_module["find_play_button_with_visible_info"]
 play_screenshot_files = runpy.run_path(str(Path(__file__).with_name("store_media.py")))["screenshot_files"]
 asc_locale_screenshots = runpy.run_path(str(Path(__file__).with_name("store_asc.py")))["locale_screenshots"]
 play_listing_screenshots = runpy.run_path(str(Path(__file__).with_name("store_play.py")))["listing_screenshots"]
@@ -85,6 +87,7 @@ class TapReliabilityTests(unittest.TestCase):
             smoke.tap(no_bounds, "Settings and backup")
         self.assertEqual(commands, [("shell", "input", "tap", "60", "45")])
 
+
     def test_tap_recovers_a_launcher_anr_then_uses_fresh_app_bounds(self):
         launcher = ET.fromstring(
             '<hierarchy><node package="android" text="">'
@@ -108,6 +111,174 @@ class TapReliabilityTests(unittest.TestCase):
             ("shell", "input", "tap", "60", "45"),
         ])
         self.assertEqual(len(smoke.report["emulator_recoveries"]), 1)
+
+    def test_wait_for_tappable_rejects_a_clipped_control_until_it_is_revealed(self):
+        clipped = ET.fromstring(
+            '<hierarchy><node package="app" text="">'
+            '<node package="app" text="Show audio details" class="android.widget.Button" '
+            'bounds="[10,2330][500,2337]" />'
+            '</node></hierarchy>'
+        )
+        visible = ET.fromstring(
+            '<hierarchy><node package="app" text="">'
+            '<node package="app" text="Show audio details" class="android.widget.Button" '
+            'bounds="[10,200][500,300]" />'
+            '</node></hierarchy>'
+        )
+        smoke, _ = self.make_smoke([(clipped, b""), (visible, b"")])
+        smoke.assert_alive = lambda: None
+        smoke.report["checks"] = []
+        snapshots = []
+        smoke.snapshot = lambda name, xml, cleanup=False: snapshots.append((name, xml))
+        with patch("time.sleep"):
+            root = smoke.wait_for_tappable("audio-details", "Show audio details")
+        self.assertIs(root, visible)
+        self.assertEqual([entry[0] for entry in snapshots], ["audio-details"])
+        self.assertEqual(smoke.report["checks"][0]["bounds"], [10, 200, 500, 300])
+
+    def test_tap_observed_uses_recent_verified_bounds_without_another_dump(self):
+        visible = ET.fromstring(
+            '<hierarchy><node package="app" text="">'
+            '<node package="app" text="" content-desc="Play" class="android.widget.Button" '
+            'bounds="[10,20][110,70]" />'
+            '</node></hierarchy>'
+        )
+        smoke, commands = self.make_smoke([])
+        smoke.tap_observed(visible, "Play")
+        self.assertEqual(commands, [("shell", "input", "tap", "60", "45")])
+
+
+class ProcessCheckTests(unittest.TestCase):
+    def make_smoke(self, responses):
+        smoke = Smoke.__new__(Smoke)
+        smoke.args = SimpleNamespace(package="app")
+        pending = iter(responses)
+
+        def command(*args, **kwargs):
+            response = next(pending)
+            if isinstance(response, SmokeFailure):
+                raise response
+            return response
+
+        smoke.command = command
+        return smoke
+
+    def test_retries_a_transient_adb_pidof_timeout(self):
+        smoke = self.make_smoke([SmokeFailure("ADB command timed out after 10.0s"), b"1234"])
+        with patch("time.sleep"):
+            smoke.assert_alive()
+
+    def test_persistent_adb_timeouts_are_not_reported_as_a_confirmed_app_exit(self):
+        smoke = self.make_smoke([
+            SmokeFailure("ADB command timed out after 10.0s"),
+            SmokeFailure("ADB command timed out after 10.0s"),
+        ])
+        with patch("time.sleep"), self.assertRaisesRegex(SmokeFailure, "Could not confirm app process app through ADB"):
+            smoke.assert_alive()
+
+    def test_two_empty_pidof_responses_fail_closed(self):
+        smoke = self.make_smoke([b"", b""])
+        with patch("time.sleep"), self.assertRaisesRegex(SmokeFailure, "pidof returned no process ID"):
+            smoke.assert_alive()
+
+
+class ExternalSurfaceTests(unittest.TestCase):
+    @staticmethod
+    def root(package, labels):
+        label_nodes = "".join(
+            f'<node package="{package}" text="{label}" bounds="[10,20][210,70]" />'
+            for label in labels
+        )
+        return ET.fromstring(
+            f'<hierarchy><node package="{package}" text="" bounds="[0,0][500,800]">'
+            f'{label_nodes}</node></hierarchy>'
+        )
+
+    def make_smoke(self, roots, activities):
+        smoke = Smoke.__new__(Smoke)
+        smoke.args = SimpleNamespace(package="app", timeout=5)
+        smoke.deadline = time.monotonic() + 5
+        smoke.report = {"checks": [], "emulator_recoveries": []}
+        pending_roots, pending_activities = iter(roots), iter(activities)
+        commands, screenshots, snapshots = [], [], []
+
+        def command(*args, **kwargs):
+            if args[:3] == ("shell", "dumpsys", "activity"):
+                return next(pending_activities).encode()
+            commands.append(args)
+            return b""
+
+        smoke.command = command
+        smoke.dump = lambda cleanup=False: (next(pending_roots), b"<hierarchy />")
+        smoke.assert_alive = lambda: None
+        smoke.recover_launcher_anr = lambda root: False
+        smoke.screenshot = lambda name, cleanup=False: screenshots.append(name)
+        smoke.snapshot = lambda name, xml, cleanup=False: snapshots.append(name)
+        return smoke, commands, screenshots, snapshots
+
+    def test_waits_for_external_activity_before_dismissing_and_returns_to_app(self):
+        app = self.root("app", ["Settings &amp; backup", "Backup"])
+        external = self.root("com.google.android.documentsui", ["Recent"])
+        smoke, commands, screenshots, snapshots = self.make_smoke(
+            [external, app],
+            [
+                "topResumedActivity=com.google.android.documentsui/.files.FilesActivity",
+                "topResumedActivity=app/.MainActivity",
+            ],
+        )
+        with patch("time.sleep"):
+            result = smoke.dismiss_external_surface(
+                "settings-restored", "Settings & backup", "Backup", external_name="document-picker", timeout=2,
+            )
+        self.assertIs(result, app)
+        self.assertEqual(commands, [("shell", "input", "keyevent", "KEYCODE_BACK")])
+        self.assertEqual(screenshots, ["document-picker"])
+        self.assertEqual(snapshots, ["settings-restored"])
+
+    def test_waits_while_app_is_foreground_and_does_not_back_out_before_picker_opens(self):
+        app_without_labels = self.root("app", ["Loading"])
+        app = self.root("app", ["Settings &amp; backup", "Backup"])
+        external = self.root("com.google.android.intentresolver", ["Share with"])
+        smoke, commands, screenshots, snapshots = self.make_smoke(
+            [app_without_labels, external, app],
+            [
+                "topResumedActivity=app/.MainActivity",
+                "topResumedActivity=com.google.android.intentresolver/.ChooserActivity",
+                "topResumedActivity=app/.MainActivity",
+            ],
+        )
+        with patch("time.sleep"):
+            result = smoke.dismiss_external_surface(
+                "settings-restored", "Settings & backup", "Backup", external_name="share-sheet", timeout=2,
+            )
+        self.assertIs(result, app)
+        self.assertEqual(commands, [("shell", "input", "keyevent", "KEYCODE_BACK")])
+        self.assertEqual(screenshots, ["share-sheet"])
+        self.assertEqual(snapshots, ["settings-restored"])
+
+    def test_external_screenshot_timeout_does_not_prevent_back_or_restore(self):
+        external = self.root("com.google.android.documentsui", ["Recent"])
+        app = self.root("app", ["Settings &amp; backup", "Backup"])
+        smoke, commands, _, snapshots = self.make_smoke(
+            [external, app],
+            [
+                "topResumedActivity=com.google.android.documentsui/.files.FilesActivity",
+                "topResumedActivity=app/.MainActivity",
+            ],
+        )
+
+        def failed_screenshot(*args, **kwargs):
+            raise SmokeFailure("ADB command timed out after 30.0s: exec-out screencap -p")
+
+        smoke.screenshot = failed_screenshot
+        with patch("time.sleep"):
+            result = smoke.dismiss_external_surface(
+                "settings-restored", "Settings & backup", "Backup", external_name="document-picker", timeout=2,
+            )
+        self.assertIs(result, app)
+        self.assertEqual(commands, [("shell", "input", "keyevent", "KEYCODE_BACK")])
+        self.assertEqual(snapshots, ["settings-restored"])
+        self.assertEqual(smoke.report["screenshot_failures"][0]["name"], "document-picker")
 
 
 class LanguageSmokeTests(unittest.TestCase):

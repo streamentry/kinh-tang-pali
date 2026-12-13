@@ -121,7 +121,10 @@ test('the store version comes from app-identity.json, and the app shows that sam
 
 test('English store listing describes the bilingual interface accurately', () => {
   const english = identity.storeListings.en.description.join('\n');
+  const vietnamese = identity.storeListings.vi.description.join('\n');
   assert.ok(english.includes('interface is available in English and Vietnamese'));
+  assert.ok(english.includes('English interface opens available English passages by default; Vietnamese opens Việt 2026.'));
+  assert.ok(vietnamese.includes('English mở bản Anh có sẵn theo mặc định; tiếng Việt mở Việt 2026.'));
   assert.ok(!english.includes("app's interface and its new translation are in Vietnamese"));
 });
 
