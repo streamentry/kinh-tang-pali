@@ -71,6 +71,7 @@ function Companion({ store }: { store: ProgressStore }) {
   const [offlineCatalog, setOfflineCatalog] = useState<OfflineCatalog | null>(null);
   const [storageError, setStorageError] = useState<StorageIssue | null>(null);
   const [page, setPage] = useState<PageInfo>(() => ({ url: SITE_URL, title: t('library.title'), uid: null }));
+  const currentPageUrl = useRef(SITE_URL);
   const [incomingLink, setIncomingLink] = useState<string | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [playerVisible, setPlayerVisible] = useState(false);
@@ -192,9 +193,12 @@ function Companion({ store }: { store: ProgressStore }) {
     return () => subscription.remove();
   }, [tab, back, navigation]);
   const onPage = useCallback((incoming: PageInfo) => {
+    const nextUrl = normalizePageUrl(incoming.url);
+    const pageChanged = currentPageUrl.current !== nextUrl;
+    currentPageUrl.current = nextUrl;
     setPage(previous => ({ ...incoming, title: cleanTitle(incoming.title || t('library.title')),
-      uid: incoming.uid ?? (normalizePageUrl(previous.url) === normalizePageUrl(incoming.url) ? previous.uid : null) }));
-    setStorageError(previous => previous?.kind === 'reader' ? null : previous);
+      uid: incoming.uid ?? (normalizePageUrl(previous.url) === nextUrl ? previous.uid : null) }));
+    if (pageChanged) setStorageError(previous => previous?.kind === 'reader' ? null : previous);
   }, [t]);
   const saveReading = useCallback((position: ReadingPosition) => {
     try {

@@ -44,6 +44,46 @@ test('English library rows and offline reading show the bundled English title an
   }));
 });
 
+test('switching the library to English replaces Vietnamese sutta titles with English titles', async () => {
+  const database = new OfflineTextDatabase();
+  const view = await render(
+    <LanguageProvider store={{ getAppLanguage: () => 'vi', setAppLanguage: () => {} } as never}>
+      <>
+        <LanguageSwitch language="en" />
+        <NativeReaderScreen active database={{ status: 'ready', database }} siteUrl="https://streamentry.github.io/kinh-tang-pali/"
+          getReading={() => null} onPage={jest.fn()} onReading={() => true} onNavigation={() => {}} onAudio={() => {}} onError={() => {}} />
+      </>
+    </LanguageProvider>,
+  );
+
+  expect(await view.findByText('Kinh Pháp Môn Căn Bản')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'Switch to en' }));
+  expect(await view.findByText('The Root of All Things')).toBeTruthy();
+  expect(view.queryByText('Kinh Pháp Môn Căn Bản')).toBeNull();
+  await view.unmount();
+});
+
+test('saved-position read errors are reported after the page change callback', async () => {
+  const database = new OfflineTextDatabase();
+  const events: string[] = [];
+  const baseUrl = 'https://streamentry.github.io/kinh-tang-pali/';
+  const getReading = jest.fn(() => { throw new Error('Saved progress read failed.'); });
+  const view = await render(
+    <LanguageProvider store={{ getAppLanguage: () => 'en', setAppLanguage: () => {} } as never}>
+      <NativeReaderScreen active database={{ status: 'ready', database }} siteUrl={baseUrl}
+        getReading={getReading} onPage={page => events.push(`page:${page.uid ?? 'library'}`)}
+        onReading={() => true} onNavigation={() => {}} onAudio={() => {}}
+        onError={message => events.push(`error:${message}`)} />
+    </LanguageProvider>,
+  );
+  await fireEvent.press(view.getByRole('button', { name: /MN1 The Root of All Things/i }));
+  await waitFor(() => expect(events).toContain('error:Saved progress read failed.'));
+  expect(events.indexOf('page:mn1')).toBeGreaterThanOrEqual(0);
+  expect(events.indexOf('page:mn1')).toBeLessThan(events.indexOf('error:Saved progress read failed.'));
+  expect(getReading).toHaveBeenCalledWith(`${baseUrl}sutta/mn/mn1/`);
+  await view.unmount();
+});
+
 test('library search spans the bundled canon, clear restores collection tabs, and collection selection filters rows', async () => {
   const database = new OfflineTextDatabase();
   const view = await render(

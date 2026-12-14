@@ -181,8 +181,9 @@ export const NativeReaderScreen = forwardRef<NativeReaderHandle, NativeReaderPro
       if (request !== navigationRequest.current) return false;
       const canonicalUrl = pageUrl(props.siteUrl, collection, uid);
       let saved = requestedPosition ?? null;
+      let readingError: string | null = null;
       try { saved ??= props.getReading(canonicalUrl); }
-      catch (error) { props.onError(error instanceof Error ? error.message : 'Không đọc được vị trí đã lưu.'); }
+      catch (error) { readingError = error instanceof Error ? error.message : 'Không đọc được vị trí đã lưu.'; }
       const preferredLayer = readerLayerForLanguage(language, saved?.column, loaded.offlineExcludedLayers);
       const preferredSize = Math.max(0, Math.min(4, saved?.textSize ?? 1));
       visibleSegment.current = saved?.segmentId ?? loaded.segments[0]?.id ?? null;
@@ -199,6 +200,7 @@ export const NativeReaderScreen = forwardRef<NativeReaderHandle, NativeReaderPro
       setDocumentLoading(false);
       props.onPage({ url: canonicalUrl, title: documentTitle(loaded, language), uid: loaded.uid });
       props.onNavigation(true);
+      if (readingError) props.onError(readingError);
       if (saved) {
         const segmentIndex = loaded.segments.findIndex(segment => segment.id === saved!.segmentId);
         const fallbackIndex = Math.round(saved.scrollRatio * Math.max(0, loaded.segments.length - 1));
