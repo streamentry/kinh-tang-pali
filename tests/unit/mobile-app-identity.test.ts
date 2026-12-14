@@ -125,7 +125,7 @@ test('app config validates variants, build numbers, and local HTTP release bound
   assert.equal(defaults.android?.package, 'io.github.streamentry.kinhtangpali');
   assert.equal(defaults.android?.versionCode, 1);
   assert.deepEqual(defaults.android?.blockedPermissions, ['android.permission.RECORD_AUDIO']);
-  const audioPlugin = defaults.plugins?.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-audio') as
+  const audioPlugin = defaults.plugins?.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-audio') as
     [string, { enableBackgroundPlayback?: boolean; recordAudioAndroid?: boolean }] | undefined;
   assert.equal(audioPlugin?.[1].enableBackgroundPlayback, true);
   assert.equal(audioPlugin?.[1].recordAudioAndroid, false);
@@ -137,7 +137,7 @@ test('app config validates variants, build numbers, and local HTTP release bound
   assert.equal(localHttp.android?.versionCode, 9);
   assert.deepEqual((localHttp.ios?.infoPlist as Record<string, unknown>).NSAppTransportSecurity,
     { NSAllowsLocalNetworking: true });
-  const localNetworking = localHttp.plugins?.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-build-properties') as
+  const localNetworking = localHttp.plugins?.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-build-properties') as
     [string, { android?: { usesCleartextTraffic?: boolean } }] | undefined;
   assert.equal(localNetworking?.[1].android?.usesCleartextTraffic, true);
 
@@ -145,7 +145,7 @@ test('app config validates variants, build numbers, and local HTTP release bound
     EAS_BUILD_PROFILE: 'production', EXPO_PUBLIC_SITE_URL: 'https://streamentry.github.io/kinh-tang-pali/',
   }));
   assert.equal(production.ios?.infoPlist?.NSAppTransportSecurity, undefined);
-  const productionNetworking = production.plugins?.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-build-properties') as
+  const productionNetworking = production.plugins?.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-build-properties') as
     [string, { android?: { usesCleartextTraffic?: boolean } }] | undefined;
   assert.equal(productionNetworking?.[1].android?.usesCleartextTraffic, false);
 
