@@ -487,7 +487,7 @@ function Companion({ store }: { store: ProgressStore }) {
           <Section title={t('saved.recentReadings')}>{records.readings.length ? records.readings.map(item => <ReadingCard key={item.pageUrl} item={item} title={displayTitle(item.uid, item.title)} onPress={() => openPage(item.pageUrl)} />) : <EmptyState icon="book-outline" title={t('saved.noRecentReading')}>{t('saved.readingWillAppear')}</EmptyState>}</Section>
           <Section title={t('saved.recentAudio')}>{listenings.length ? listenings.map(item => <ListeningCard key={trackKey(item.track)} item={item} title={displayTitle(item.track.uid, item.track.title)} onPress={() => void resumeAudio(item)} />) : <EmptyState icon="headset-outline" title={t('saved.noRecentAudio')}>{t('saved.audioWillAppear')}</EmptyState>}</Section>
         </>}
-        {notesView && <Section title={t('saved.notes')}>
+        {notesView && <View style={{ gap: 12 }}>
           {records.notes.length ? records.notes.map(item => {
             const title = displayTitle(item.uid, item.title);
             return <Pressable key={item.pageUrl} accessibilityRole="button" accessibilityLabel={t('notes.open', { title })}
@@ -497,7 +497,7 @@ function Companion({ store }: { store: ProgressStore }) {
               <Text style={ui.small}>{dateLabel(item.updatedAt, language)}</Text>
             </Pressable>;
           }) : <EmptyState icon="create-outline" title={t('saved.noNotes')}>{t('saved.notesHint')}</EmptyState>}
-        </Section>}
+        </View>}
       </ScrollView>}
     </View>
     <MiniPlayer playback={playerControls} onOpen={() => { cancelPendingAudio(); setPlayerVisible(true); }} />
