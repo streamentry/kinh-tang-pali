@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import App from '../App';
 import { openProgressStore } from '../src/storage';
 import { usePlayback } from '../src/usePlayback';
-import { translate } from '../src/localization';
+import { localizeAudioVersionMetadata, translate } from '../src/localization';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
@@ -197,7 +197,7 @@ test('recent tab shows one current record per audio version and a reading positi
   const listening = {
     track: {
       uid: 'mn1', title: 'MN 1', pageUrl, version: {
-        id: 'original', label: 'Vietnamese 2026', description: 'Sutta', kind: 'sutta',
+        id: 'original', label: 'Kinh văn Việt 2026', description: 'Dùng lại audio chuẩn hiện có; bắt đầu từ mốc kinh văn.', kind: 'sutta',
         url: 'https://audio.example.org/mn1.mp3', duration_seconds: 120,
         scripture_start_seconds: 0, start_seconds: 0, review_status: 'approved',
       },
@@ -216,6 +216,7 @@ test('recent tab shows one current record per audio version and a reading positi
   expect(await view.findByRole('button', {
     name: translate('en', 'listening.continue', { title: 'The Root of All Things', version: 'Vietnamese 2026' }),
   })).toBeTruthy();
+  expect(view.queryByText('Kinh văn Việt 2026')).toBeNull();
   expect(view.getAllByRole('button', {
     name: translate('en', 'listening.continue', { title: 'The Root of All Things', version: 'Vietnamese 2026' }),
   })).toHaveLength(1);
@@ -428,12 +429,14 @@ test('saved audio falls back to bundled same-version neighbors when the live que
   global.fetch = fetchMock as never;
   try {
     const view = await render(<App />);
-    const continueLabel = translate('en', 'listening.continue', { title: 'The Root of All Things', version: version.label });
+    const audioVersion = localizeAudioVersionMetadata('en', version);
+    const continueLabel = translate('en', 'listening.continue', { title: 'The Root of All Things', version: audioVersion.label });
     await fireEvent.press(await view.findByRole('button', { name: continueLabel }));
     expect(await view.findByText(translate('en', 'error.audioQueueFallback'))).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [playingTrack, _position, queue] = mockPlayback.playTrack.mock.calls[0];
     expect(playingTrack.uid).toBe('mn1');
+    expect(playingTrack.version.label).toBe(audioVersion.label);
     expect(queue.length).toBeGreaterThan(0);
     expect(queue.every((neighbor: { version: { id: string } }) => neighbor.version.id === version.id)).toBe(true);
     await view.unmount();
@@ -614,10 +617,11 @@ test('reader audio selection reaches the native queue with English metadata', as
     await fireEvent.press(await view.findByRole('button', { name: /MN1 The Root of All Things/i }));
     await fireEvent.press(view.getByRole('button', { name: translate('en', 'reader.openAudio') }));
     await view.findByText(translate('en', 'reader.audioNeedsInternet'));
-    await fireEvent.press(view.getByRole('button', { name: translate('en', 'reader.playVersion', { version: version.label }) }));
+    const audioVersion = localizeAudioVersionMetadata('en', version);
+    await fireEvent.press(view.getByRole('button', { name: translate('en', 'reader.playVersion', { version: audioVersion.label }) }));
     await waitFor(() => expect(mockPlayback.playTrack).toHaveBeenCalled());
     expect(mockPlayback.playTrack.mock.calls[0][0]).toEqual(expect.objectContaining({
-      uid: 'mn1', title: 'The Root of All Things', version,
+      uid: 'mn1', title: 'The Root of All Things', version: { ...version, ...audioVersion },
     }));
     await view.unmount();
   } finally { global.fetch = savedFetch; }

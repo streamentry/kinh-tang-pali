@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { LanguageProvider, useLanguage } from '../src/LanguageProvider';
 import { NativeReaderScreen, type NativeReaderHandle } from '../src/NativeReaderScreen';
 import { OfflineTextDatabase } from '../src/offline-text-database';
-import { translate } from '../src/localization';
+import { localizeAudioVersionMetadata, translate } from '../src/localization';
 
 function LanguageSwitch({ language }: { language: 'en' | 'vi' }) {
   const { changeLanguage } = useLanguage();
@@ -208,12 +208,15 @@ test('audio sheet uses bundled track metadata, expands version details, and star
   await fireEvent.press(view.getByRole('button', { name: translate('en', 'reader.openAudio') }));
   expect(await view.findByText(translate('en', 'reader.audioListTitle'))).toBeTruthy();
   const version = track!.versions[0];
+  const audioVersion = localizeAudioVersionMetadata('en', version);
+  expect(view.getByRole('button', { name: translate('en', 'reader.playVersion', { version: audioVersion.label }) })).toBeTruthy();
+  expect(view.queryByText('Kinh văn Việt 2026')).toBeNull();
   await fireEvent.press(view.getByRole('button', {
-    name: translate('en', 'reader.showAudioInfo', { version: version.label }),
+    name: translate('en', 'reader.showAudioInfo', { version: audioVersion.label }),
   }));
-  expect(view.getByText(version.description)).toBeTruthy();
+  expect(view.getByText(audioVersion.description)).toBeTruthy();
   await fireEvent.press(view.getByRole('button', {
-    name: translate('en', 'reader.playVersion', { version: version.label }),
+    name: translate('en', 'reader.playVersion', { version: audioVersion.label }),
   }));
   expect(callbacks.onAudio).toHaveBeenCalledWith(expect.objectContaining({ uid: 'mn1', version }));
 });
@@ -305,8 +308,9 @@ test('audio load failure after opening choices can be dismissed without leaving 
   await fireEvent.press(view.getByRole('button', { name: /MN1 The Root of All Things/i }));
   await fireEvent.press(view.getByRole('button', { name: translate('en', 'reader.openAudio') }));
   const version = playlist.find(item => item.uid === 'mn1')!.versions[0];
+  const audioVersion = localizeAudioVersionMetadata('en', version);
   await fireEvent.press(await view.findByRole('button', {
-    name: translate('en', 'reader.playVersion', { version: version.label }),
+    name: translate('en', 'reader.playVersion', { version: audioVersion.label }),
   }));
   await fireEvent.press(view.getByRole('button', { name: translate('en', 'reader.closeAudioList') }));
   expect(await view.findByRole('alert')).toHaveTextContent('Audio metadata changed');
