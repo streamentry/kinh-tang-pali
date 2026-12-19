@@ -30,6 +30,20 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Restore pinned Bilara cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/upstream/suttacentral
+          key: pinned-bilara-${{ hashFiles('source/suttacentral.lock.json', 'source/upstream-manifest.json', 'source/explanation-references.json') }}
+
+      - name: Restore pinned sc-data checkouts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/upstream/sc-data
+            .cache/upstream/sc-data-navigation
+          key: pinned-sc-data-${{ hashFiles('source/suttacentral.lock.json', 'source/navigation.lock.json') }}
+
       - name: Sync pinned source
         # The store tests assert against the pinned upstream layers, so this workflow needs
         # the same snapshot CI tests against; `npm run build` syncs anyway, but only after
