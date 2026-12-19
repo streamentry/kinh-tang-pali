@@ -107,7 +107,7 @@ test('the iOS privacy manifest declares Product Interaction and Device ID, not l
   assert.ok(manifest);
   assert.equal(manifest.NSPrivacyTracking, false);
   assert.deepEqual(manifest.NSPrivacyTrackingDomains, []);
-  assert.deepEqual(manifest.NSPrivacyCollectedDataTypes?.map(type => type.NSPrivacyCollectedDataType).sort(),
+  assert.deepEqual(manifest.NSPrivacyCollectedDataTypes?.map((type: { NSPrivacyCollectedDataType: string }) => type.NSPrivacyCollectedDataType).sort(),
     ['NSPrivacyCollectedDataTypeDeviceID', 'NSPrivacyCollectedDataTypeProductInteraction']);
   for (const type of manifest.NSPrivacyCollectedDataTypes ?? []) {
     assert.equal(type.NSPrivacyCollectedDataTypeLinked, false);
