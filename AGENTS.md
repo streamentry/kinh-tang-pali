@@ -45,8 +45,49 @@ site/app hoặc bất kỳ chuỗi nào nói về dữ liệu người dùng.
 - **Văn bản quyền riêng tư phải khớp mã**: `src/pages/privacy.astro` (Việt và English), chuỗi `settings.usageStats*` của app, mô tả cửa hàng
   trong `apps/mobile/app-identity.json`, `ios.privacyManifests` trong `apps/mobile/app.config.ts` và `docs/mobile-app.md`. Đổi một nơi
   thì đổi các nơi còn lại. Vẫn đúng và phải giữ: không tài khoản, không quảng cáo, vị trí đọc/dấu trang/ghi chú chỉ nằm trên máy.
-- Không commit key thật hay admin token; test dùng khóa vector trong `tests/helpers/telemetry-vector.json`. Cấu hình lấy từ secret
-  `TELEMETRY_ENDPOINT`, `TELEMETRY_KEY`, `TELEMETRY_KID` của GitHub Actions (site) và biến môi trường EAS `EXPO_PUBLIC_TELEMETRY_*` (app).
+- Không commit key thật hay admin token; test dùng khóa vector trong `tests/helpers/telemetry-vector.json`. Thiếu giá trị thật thì dừng và hỏi chủ dự án.
+
+### Thiết lập telemetry đúng cách
+
+**Khởi động và công tắc**
+
+- Website: `src/layouts/Base.astro` gọi `siteTelemetry()` (`src/lib/telemetry/site.ts`) trên mọi trang không `minimal`. Trang `minimal` (chuyển hướng tải app) không chạy telemetry và không có liên kết quyền riêng tư. Công tắc là `src/components/TelemetryConsent.astro` trong `src/pages/privacy.astro`, chỉ hiện khi bản dựng có cấu hình.
+- Expo WebView: `startWebTelemetry` (`src/lib/telemetry/web.ts`) trả handle rỗng khi `isCompanionUserAgent`, vì app tự báo cáo. Đừng thêm đường gửi thứ hai cho trang chạy trong WebView, đừng đổi user agent của companion.
+- App: `nativeTelemetry(store, language)` (`apps/mobile/src/telemetry.ts`) tạo một handle cho mỗi store; công tắc ở `apps/mobile/src/TelemetrySettings.tsx`. Đọc từng biến `EXPO_PUBLIC_TELEMETRY_*` bằng truy cập literal để Metro nhúng giá trị lúc dựng.
+- Không có `track()` tổng quát. Sự kiện đi qua `TelemetryHandle` (`src/lib/telemetry/controller.ts`); website khai báo tính năng trong markup bằng `data-telemetry-feature`.
+
+**Cấu hình đến bản dựng.** Ba giá trị: endpoint (URL gốc HTTPS, không path, không query), key (base64url, đúng 43 ký tự) và kid (1-32 ký tự, trống nghĩa là `v1`). Key là khóa client dùng chung, lộ trong bản phát hành, chỉ để hạn chế lạm dụng; đừng in, log hay dán nó.
+
+- Website: secret kho `TELEMETRY_ENDPOINT`, `TELEMETRY_KEY`, `TELEMETRY_KID` được `.github/workflows/pages.yml` gán sang `PUBLIC_TELEMETRY_*` ở bước `npm run build`. Không dùng `vars.` hay giá trị literal (test chặn). Thiếu secret (fork, PR, `ci.yml`) thì site không gửi và trang quyền riêng tư không có phần thống kê.
+- App: `EXPO_PUBLIC_TELEMETRY_*` đặt thành biến môi trường EAS cho `production` và `preview` (`eas env:create`), hoặc trong shell chạy `expo prebuild` / bước đóng gói Gradle, Xcode với bản local. `expo-crypto` là module native: bản JS mới trên binary cũ không gửi gì.
+- `mobile-preview.yml` cố ý không nhận cấu hình, vì bài smoke trên emulator sẽ tạo sự kiện thật ở mỗi lần chạy CI. Đừng thêm secret vào workflow đó hay vào test.
+- Cấu hình site và app cùng lúc: app gửi khi site chưa có phần công bố là sai. Không đọc thư mục sao lưu key của chủ dự án.
+
+**Định danh.** Site báo `io.github.streamentry.kinhtangpali.web`, app báo `io.github.streamentry.kinhtangpali`; môi trường `production`, bản preview `staging`, dev client và `__DEV__` `development`. Giữ hai id tách biệt; `tests/unit/mobile-telemetry-config.test.ts` khóa id app theo `app.config.ts`. Id mới là app mới ở server (giới hạn 100 cặp mới mỗi ngày, 1000 tổng).
+
+**Nhãn cửa hàng** (chủ dự án nhập tay, khớp `ios.privacyManifests` trong `apps/mobile/app.config.ts` và `docs/mobile-app.md`):
+
+- Apple App Privacy: Data Not Linked to You, gồm Usage Data (Product Interaction) và Identifiers (Device ID); không tracking.
+- Google Play Data safety: App activity (App interactions) và Device or other IDs; có thu thập, không chia sẻ, mã hóa khi truyền.
+- `ITSAppUsesNonExemptEncryption` vẫn `false`, dù payload được mã hóa AES-GCM. Có đổi câu trả lời xuất khẩu mã hóa hay không là việc của chủ dự án; đừng tự đổi.
+
+**Kiểm thử**
+
+- `npm test` (gốc; gồm `tests/unit/telemetry-policy.test.ts`, kiểm cả luật trong file này), `npm run mobile:check`, `npm run mobile:test`, `npm run check` (astro check).
+- `npm run test:telemetry-browser`: module và script công tắc thật trong Chromium qua Playwright, mạng bị chặn. Nếu Playwright chưa có Chromium, đặt `TELEMETRY_BROWSER_EXECUTABLE=<đường dẫn Chromium đã cài>`.
+- `npm test` ở gốc nạp mã mobile, nên `@noble/ciphers` phải nằm trong devDependencies của gốc. CI chỉ cài gốc: chạy test gốc với `apps/mobile/node_modules` dời đi để giống CI, rồi trả lại.
+- `npx expo install --check` (CI, `mobile.yml`) fail khi bản patch Expo của các gói chưa khớp: nâng các gói `expo*` lên bản khớp, đừng bỏ bước kiểm.
+- Máy của chủ dự án chặn gói npm công bố chưa đủ 7 ngày. Agent không bao giờ được vượt chặn đó; báo và hỏi chủ dự án.
+
+**Không làm**
+
+- Không bật telemetry cho preview, emulator, smoke hay test bằng key thật; không commit, in hay hardcode key.
+- Không thêm sự kiện, SDK analytics hay `track()` tổng quát; không gửi nội dung, URL, mã bài, từ khóa tìm kiếm.
+- Không đảo lại thành opt-in, không bỏ công tắc, không để Do Not Track hay Global Privacy Control bị bỏ qua.
+- Không coi công tắc là điều khiển Google Analytics: GA vẫn tải trên mọi trang không `minimal`, công tắc chỉ tắt telemetry của dự án.
+- Không gọi telemetry là xong mà không nêu rõ những gì chưa kiểm: thiết bị thật, bản ký, gửi thật tới dịch vụ, nhập form cửa hàng.
+
+Hướng dẫn chung cho mọi sản phẩm: <https://github.com/RunLumi/telemetry/blob/main/docs/ADOPTING.md>.
 
 ## Invariants của repository
 
