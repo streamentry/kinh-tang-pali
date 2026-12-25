@@ -1,0 +1,17 @@
+---
+/** In-page invitation to install the app, placed where reading or listening pauses. Hidden inside the app and in print. */
+import AppQr from './AppQr.astro';
+import AppStoreButtons from './AppStoreButtons.astro';
+import type { AppPlacement } from '../lib/app-promo/stores';
+
+interface Props { placement: AppPlacement; }
+const { placement } = Astro.props;
+---
+<aside class="app-invite" aria-labelledby="app-invite-title" data-app-promo data-pagefind-ignore>
+  <div class="app-invite-copy">
+    <h2 id="app-invite-title">Mang kinh theo bên mình</h2>
+    <p>Ứng dụng miễn phí, không quảng cáo: đọc kinh khi không có mạng, nghe tiếp khi khóa màn hình, nhớ chỗ bạn đang đọc.</p>
+    <AppStoreButtons placement={placement} />
+  </div>
+  <AppQr />
+</aside>

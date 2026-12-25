@@ -1,0 +1,21 @@
+---
+/**
+ * Compact store banner for Android and for iOS browsers other than Safari (Safari shows Apple's own).
+ * In the flow above the header: it never covers the text. `head.js` decides before first paint whether it shows.
+ */
+import { withBase } from '../lib/url';
+import { androidStoreUrl, APP_NAME, IOS_STORE_URL } from '../lib/app-promo/stores';
+---
+<aside class="app-banner" aria-label={`Ứng dụng ${APP_NAME}`} data-app-promo data-app-banner-bar data-pagefind-ignore>
+  <button type="button" class="app-banner-close" data-app-banner-close aria-label="Đóng gợi ý tải ứng dụng">
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  </button>
+  <img src={withBase('apple-touch-icon.png')} width="44" height="44" alt="" loading="lazy" decoding="async" />
+  <p><strong>{APP_NAME}</strong><span>Miễn phí, đọc ngoại tuyến</span></p>
+  <a class="button primary app-store-link--ios" href={IOS_STORE_URL} aria-label={`Tải app ${APP_NAME} trên App Store`}>Tải app</a>
+  <a class="button primary app-store-link--android" href={androidStoreUrl('banner')} aria-label={`Tải app ${APP_NAME} trên Google Play`}>Tải app</a>
+</aside>
+<script>
+  import { installAppBanner } from '../lib/app-promo/banner';
+  installAppBanner();
+</script>
