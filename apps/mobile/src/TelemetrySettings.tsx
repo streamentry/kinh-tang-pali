@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import type { TelemetryHandle } from '../../../src/lib/telemetry/controller';
 import { useLanguage } from './LanguageProvider';
 import { colors } from './theme';
-import { Button, Section, ui } from './ui';
+import { Button, Section, ui, pressFeedback } from './ui';
 
 /** The only place the app shows the telemetry switch. On by default (owner decision of 2026-12-19); turning it off
  * deletes the install id and unsent events and stays off. Rendered only in builds that carry a telemetry
@@ -23,7 +23,7 @@ export function TelemetrySettings({ telemetry, onOpenPrivacy }: { telemetry: Tel
     <Text style={ui.small}>{t('settings.usageStatsSummary')}</Text>
     <Pressable accessibilityRole="switch" accessibilityLabel={t('settings.usageStatsToggle')} accessibilityHint={t('settings.usageStatsSummary')}
       accessibilityState={{ checked: enabled }} onPress={toggle}
-      style={({ pressed }) => [styles.row, enabled && styles.rowOn, pressed && ui.pressed]}>
+      style={({ pressed }) => pressFeedback([styles.row, enabled && styles.rowOn], pressed)}>
       <Text style={[ui.body, styles.label]}>{t('settings.usageStatsToggle')}</Text>
       <Text style={[ui.body, enabled && styles.stateOn]}>{enabled ? t('settings.usageStatsOn') : t('settings.usageStatsOff')}</Text>
     </Pressable>

@@ -83,3 +83,28 @@ test('stop removes the listener and timers and sends no session_end (consent was
   assert.equal(appState.listeners.size, 0);
   assert.equal(timers.every(timer => timer.cleared), true);
 });
+
+test('a background event before any session reports nothing', () => {
+  const { calls, appState, lifecycle } = setup('background');
+  lifecycle.start();
+  appState.emit('background');
+  assert.deepEqual(calls, []);
+});
+
+test('starting again replaces the listener, and stopping before starting is harmless', () => {
+  const { calls, appState, lifecycle } = setup('active');
+  lifecycle.stop();
+  lifecycle.start();
+  lifecycle.start();
+  assert.equal(appState.listeners.size, 1);
+  assert.deepEqual(calls, ['foreground']);
+});
+
+test('without an injected clock the midnight timer uses the real time', () => {
+  const delays: number[] = [];
+  const quiet = { foreground() {}, background() {}, heartbeat() {} };
+  nativeLifecycle(quiet, new FakeAppState('active'), {
+    setTimeout: (_fn, ms) => { delays.push(ms); return 0 as never; }, clearTimeout: () => {},
+  }).start();
+  assert.ok(delays[0] > 100 && delays[0] <= 86_400_100);
+});
