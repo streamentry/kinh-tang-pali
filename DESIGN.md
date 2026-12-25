@@ -234,6 +234,22 @@ Không đổi dữ liệu thành ảnh hoặc cắt nội dung ở mobile.
 rỗng và lỗi đều có status `aria-live`. Thông báo cho người đọc bằng tiếng Việt;
 không hướng người đọc chạy lệnh build. Không bịa kết quả hoặc thống kê.
 
+**Gợi ý tải ứng dụng.** Mục đích: người đọc biết có app và tới đúng cửa hàng của máy mình trong
+một chạm. Liên kết đọc từ `apps/mobile/app-identity.json`, không gõ tay vào trang.
+
+| Người đọc | Thấy gì |
+| --- | --- |
+| iPhone / iPad, Safari | Smart App Banner của Apple (`apple-itunes-app`), mở đúng bài nếu đã cài app |
+| iPhone / iPad, trình duyệt khác; Android | `AppBanner`: một dải gọn trên header, một nút đúng cửa hàng |
+| Máy tính | Cả hai cửa hàng và mã QR tới `/app/` |
+| Trong app của dự án | Không hiện gợi ý nào |
+
+`AppInvite` đặt ở chỗ nghỉ tự nhiên: sau thư viện trên trang chủ, sau bài trước / bài tiếp ở trang
+kinh, cuối trang Audio. Không dùng popup, lớp phủ, dải dính hay lời thúc ép; không che kinh văn.
+Dải trên header quyết định trước lần vẽ đầu (`src/lib/app-promo/head.js`) nên không đẩy bố cục;
+đóng thì ẩn 30 ngày, đã bấm tải thì ẩn 180 ngày. Chỉ nêu tính năng app thật sự có.
+Link Google Play mang `referrer` theo vị trí để Play Console so sánh lượt cài; site không ghi thêm dữ liệu.
+
 **Audio.** Cùng palette / radius / control height. Nhãn đang chờ nghe duyệt còn rõ.
 Giữ native player fallback, playback controls, profile và dữ liệu audio đã duyệt.
 Thiết kế không cấp phép đổi giọng, nhịp, model, nội dung hay trạng thái nghe duyệt.

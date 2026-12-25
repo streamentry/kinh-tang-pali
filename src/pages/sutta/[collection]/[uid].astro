@@ -1,5 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import AppInvite from '../../../components/AppInvite.astro';
 import QualityHistory from '../../../components/QualityHistory.astro';
 import ModernExplanations from '../../../components/ModernExplanations.astro';
 import SuttaReader from '../../../components/SuttaReader.astro';
@@ -140,6 +141,7 @@ const seoSchema = [
     <SuttaNeighbours previous={neighbourLink(neighbours.previous)} next={neighbourLink(neighbours.next)}
       collectionTitle={home ? groupTitle(home).primary : collection.titleVi}
       collectionHref={withBase(home && hasNavigation(code) ? groupHref(code, home.id) : `sutta/${collection.code}/`)} />
+    <AppInvite placement="sutta" />
     {supportsSummary && <QualityHistory collection={collection.code} uid={uid} target="summary" assessments={history.assessments} />}
     {document.hasProjectData && <QualityHistory collection={collection.code} uid={uid} target="translation" assessments={history.assessments} legacy={legacyScores} />}
   </main>

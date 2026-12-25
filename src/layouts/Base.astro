@@ -1,7 +1,10 @@
 ---
 import { withBase } from '../lib/url';
 import { creditSummary } from '../lib/canon/tooling';
+import AppBanner from '../components/AppBanner.astro';
 import BrandMark from '../components/BrandMark.astro';
+import appPromoHead from '../lib/app-promo/head.js?raw';
+import { smartAppBanner } from '../lib/app-promo/stores';
 import { BUILD_INFO } from '../lib/build-info';
 import { getImage } from 'astro:assets';
 import defaultShare from '../assets/home/samadhi-buddha.jpg';
@@ -67,6 +70,8 @@ const pageSchema = {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline set:html={appPromoHead}></script>
+    {!minimal && <meta name="apple-itunes-app" content={smartAppBanner(Astro.url.pathname)} />}
     <meta name="description" content={description} />
     <meta name="author" content={SITE_EDITOR} />
     <meta name="generator" content={Astro.generator} />
@@ -108,6 +113,7 @@ const pageSchema = {
   </head>
   <body class={minimal ? 'minimal-page' : undefined}>
     <a class="skip-link" href="#main-content">Đến nội dung chính</a>
+    {!minimal && <AppBanner />}
     {!minimal && <header class="site-header" data-pagefind-ignore>
       <a class="brand" href={withBase()} aria-label="Kinh Tạng Pāli Việt · Trang chủ">
         <BrandMark />
@@ -118,7 +124,7 @@ const pageSchema = {
       </a>
       <nav aria-label="Điều hướng chính">
         {navigation.map(item => (
-          <a href={withBase(item.path)} aria-current={isCurrent(item.path) ? 'page' : undefined}>{item.label}</a>
+          <a href={withBase(item.path)} aria-current={isCurrent(item.path) ? 'page' : undefined} data-app-promo={item.path === 'app/' ? '' : undefined}>{item.label}</a>
         ))}
         <a class="button feedback-button" href="https://github.com/streamentry/kinh-tang-pali/issues/new?template=gop-y.md" target="_blank" rel="noopener noreferrer">Góp ý chỉnh sửa</a>
       </nav>
@@ -130,7 +136,7 @@ const pageSchema = {
         <nav aria-label="Liên kết cuối trang">
           <a href={withBase('credits/')}>Nguồn &amp; giấy phép</a>
           <a href={withBase('audio/')}>Audio sách nói</a>
-          <a href={withBase('app/')}>Tải ứng dụng</a>
+          <a href={withBase('app/')} data-app-promo>Tải ứng dụng</a>
           <a href={withBase('privacy/')}>Quyền riêng tư</a>
           <a href="https://streamentry.github.io/streamentry/" target="_blank" rel="noopener noreferrer">Hướng Đến Nhập Lưu</a>
           <a href="mailto:tostreamentry@gmail.com">Liên hệ / hỗ trợ</a>

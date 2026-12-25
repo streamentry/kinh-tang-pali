@@ -62,10 +62,32 @@ mark { color: var(--ink); background: var(--accent-soft); }
 .app-store-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-6); }
 .app-store-link { flex: 1 1 15rem; max-width: 22rem; min-height: 4.5rem; font-size: 1.0625rem; }
 .app-store-link svg { width: 1.5rem; height: 1.5rem; fill: currentColor; flex: none; }
-html[data-app-platform="ios"] .app-download-page .app-store-link--android,
-html[data-app-platform="android"] .app-download-page .app-store-link--ios { display: none; }
+html[data-app-platform="ios"] .app-store-link--android,
+html[data-app-platform="android"] .app-store-link--ios { display: none; }
 html[data-app-platform="ios"] .app-download-page .app-store-actions,
 html[data-app-platform="android"] .app-download-page .app-store-actions { width: min(100%, 22rem); margin-inline: auto; }
+.app-qr { margin: 0; text-align: center; }
+.app-qr img { display: block; width: 8.25rem; height: 8.25rem; margin-inline: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.app-qr figcaption { margin-top: var(--space-2); color: var(--muted); font-size: .75rem; }
+.app-download-panel .app-qr { margin-top: var(--space-6); }
+.app-invite { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-6); margin-block: var(--space-7); padding: var(--space-6); background: var(--accent-soft); border-radius: var(--radius-md); }
+.app-invite h2 { margin-bottom: var(--space-2); }
+.app-invite p { max-width: 56ch; margin-bottom: 0; }
+.app-invite .app-store-actions { justify-content: flex-start; gap: var(--space-3); margin-top: var(--space-5); }
+.app-invite .app-store-link { flex: 0 1 auto; min-height: 3rem; padding-inline: var(--space-4); font-size: .9375rem; }
+/* The QR is for readers at a computer; a phone goes straight to its store. */
+html[data-app-platform="ios"] .app-qr, html[data-app-platform="android"] .app-qr { display: none; }
+.app-banner { display: none; }
+html[data-app-banner="show"] .app-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-1); background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.app-banner img { flex: none; border-radius: var(--radius-md); }
+.app-banner p { flex: 1 1 auto; min-width: 0; margin: 0; line-height: 1.45; }
+.app-banner strong, .app-banner p span { display: block; }
+.app-banner strong { font-size: .875rem; }
+.app-banner p span { color: var(--muted); font-size: .75rem; }
+.app-banner .button { flex: none; padding-inline: var(--space-4); white-space: nowrap; }
+.app-banner-close { display: grid; place-items: center; flex: none; width: var(--control-height); height: var(--control-height); padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.app-banner-close svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+html[data-app-host="native"] [data-app-promo] { display: none !important; }
 .text-link { font-size: .875rem; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-height); border: 1px solid var(--control-border); background: var(--surface); color: var(--ink); padding: var(--space-2) var(--space-5); text-decoration: none; border-radius: var(--radius-sm); font-size: .875rem; font-weight: 600; cursor: pointer; }
 .button:hover { background: var(--surface-soft); text-decoration: none; border-color: var(--accent); }
@@ -102,6 +124,8 @@ html[data-app-platform="android"] .app-download-page .app-store-actions { width:
   .minimal-page .app-download-page { min-height: 100svh; }
   .app-store-actions { flex-direction: column; align-items: stretch; }
   .app-store-link { width: 100%; max-width: none; flex: 0 1 auto; }
+  .app-invite { grid-template-columns: minmax(0, 1fr); padding: var(--space-5); }
+  .app-invite .app-store-actions { align-items: stretch; }
   .hero .home-image { max-width: 30rem; }
   .gratitude .home-image { justify-self: start; width: min(100%, 20rem); }
 }
@@ -724,7 +748,7 @@ thead th { color: var(--muted); }
 }
 @media print {
   html, body { background: var(--surface); color: var(--ink); }
-  .site-header, .site-footer, .reader-toolbar, .listening, .skip-link, .reading-progress, .sutta-neighbours, .segments-head, .group-siblings, .group-breadcrumb { display: none !important; }
+  .site-header, .site-footer, .reader-toolbar, .listening, .skip-link, .reading-progress, .sutta-neighbours, .segments-head, .group-siblings, .group-breadcrumb, [data-app-promo] { display: none !important; }
   .page { width: 100%; max-width: none; padding: 0; }
   .reader-shell[data-reader-mode] .segment { display: block; max-width: none; break-inside: avoid; }
   .reader-shell[data-reader-mode] .cell { display: block; font-size: 11pt; margin-block: .5rem; }

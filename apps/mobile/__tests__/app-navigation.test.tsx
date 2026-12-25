@@ -16,6 +16,11 @@ import { dailyReadingForDate } from '../src/daily-reading';
 import { catalogTitle } from '../src/offline-database-core';
 import { track } from '../../../tests/helpers/mobile';
 
+// Startup itself is covered in telemetry.test.ts; here only what the app reports matters.
+const mockTelemetry = {
+  available: false, blocked: false, isEnabled: () => false, setEnabled: () => false, feature: jest.fn(), dispose: () => undefined,
+};
+jest.mock('../src/telemetry', () => ({ nativeTelemetry: () => mockTelemetry }));
 jest.mock('../src/storage', () => ({ openProgressStore: jest.fn() }));
 jest.mock('../src/usePlayback', () => ({ usePlayback: jest.fn() }));
 
@@ -413,10 +418,12 @@ test('a reminder falls back to the daily sutta when listening history is unreada
     onTap = listener;
     return { remove: jest.fn() };
   });
+  const item = dailyReadingForDate(await new OfflineTextDatabase().getCatalog(), new Date(), 'en');
+  expect(item).toBeTruthy();
   const view = await render(<App />);
   mockStore.listListenings.mockImplementationOnce(() => { throw new Error('Listening history unreadable'); });
   await act(async () => { onTap?.({ identifier: 'daily', date: 45, data: { kind: 'daily-sutta-reminder' } } as never); });
-  expect(await view.findByRole('header', { name: 'Subjects for Regular Reviewing' })).toBeTruthy();
+  expect(await view.findByRole('header', { name: catalogTitle(item!, 'en') })).toBeTruthy();
   expect(mockPlayback.playTrack).not.toHaveBeenCalled();
   await view.unmount();
 });
@@ -492,14 +499,14 @@ test('daily, home, bookmark, and recent cards all share canonical public sutta l
   const view = await render(<App />);
 
   const daily = await view.findByRole('button', { name: /Read today's/ });
-  const dailyLabel = String(daily.props.accessibilityLabel);
-  const dailyTitle = dailyLabel.split(': ').slice(1).join(': ');
-  const dailyUid = dailyLabel.match(/(?:DN|MN|SN|AN|KN)[0-9][a-z0-9.]*/i)?.[0];
-  expect(dailyUid).toBeTruthy();
+  const item = dailyReadingForDate(await new OfflineTextDatabase().getCatalog(), new Date(), 'en');
+  expect(item).toBeTruthy();
+  const dailyTitle = catalogTitle(item!, 'en');
+  expect(daily.props.accessibilityLabel).toBe(translate('en', 'daily.open', { uid: item!.uid.toUpperCase(), title: dailyTitle }));
   await fireEvent.press(view.getByRole('button', { name: translate('en', 'share.suttaFor', { title: dailyTitle }) }));
   expect(share).toHaveBeenLastCalledWith({
     title: dailyTitle,
-    message: `${dailyTitle}\nhttps://streamentry.github.io/kinh-tang-pali/sutta/${dailyUid!.slice(0, 2).toLowerCase()}/${dailyUid!.toLowerCase()}/`,
+    message: `${dailyTitle}\nhttps://streamentry.github.io/kinh-tang-pali/sutta/${item!.collection}/${item!.uid}/`,
   });
 
   await fireEvent.press(view.getByRole('button', { name: translate('en', 'share.suttaFor', { title: 'The Root of All Things' }) }));
@@ -1003,6 +1010,27 @@ test('settings source action opens the credits page', async () => {
   await fireEvent.press(view.getByRole('button', { name: translate('en', 'settings.sources') }));
   expect(openUrl).toHaveBeenCalledWith('https://streamentry.github.io/kinh-tang-pali/credits/');
   openUrl.mockRestore();
+  await view.unmount();
+});
+
+test('settings privacy action opens the privacy page', async () => {
+  // This row only exists in builds with telemetry configured.
+  jest.replaceProperty(mockTelemetry, 'available', true);
+  const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const view = await render(<App />);
+  await fireEvent.press(view.getByRole('button', { name: translate('en', 'nav.settings') }));
+  await fireEvent.press(view.getByText(translate('en', 'settings.privacyPolicy')));
+  expect(openUrl).toHaveBeenCalledWith('https://streamentry.github.io/kinh-tang-pali/privacy/');
+  await view.unmount();
+});
+
+test('a library search counts only that search was used, never the words', async () => {
+  const { feature } = mockTelemetry;
+  const view = await render(<App />);
+  await fireEvent.press(view.getByRole('tab', { name: translate('en', 'tab.library') }));
+  await fireEvent.changeText(await view.findByLabelText(translate('en', 'library.searchAccessibility')), 'dukkha');
+  await waitFor(() => expect(feature).toHaveBeenCalledWith('search'));
+  expect(JSON.stringify(feature.mock.calls)).not.toContain('dukkha');
   await view.unmount();
 });
 

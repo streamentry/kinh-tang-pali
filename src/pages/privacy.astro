@@ -27,7 +27,7 @@ import { siteTelemetryConfig } from '../lib/telemetry/site';
 // and those are the only site builds that send. Configure the site and the app (EXPO_PUBLIC_TELEMETRY_*) together,
 // or the app would send without this disclosure.
 const telemetry = siteTelemetryConfig !== null;
-const updated = '2026-12-19';
+const updated = '2026-12-26';
 const contact = 'tostreamentry@gmail.com';
 ---
 <Base title={pageTitle('Quyền riêng tư')} description="Website và ứng dụng Kinh Tạng Pāli thu thập dữ liệu gì, lưu ở đâu và bạn kiểm soát thế nào. Privacy policy in English.">
@@ -47,7 +47,7 @@ const contact = 'tostreamentry@gmail.com';
     </section>
     <p>
       Ứng dụng lưu vị trí đọc, dấu trang và lịch sử nghe trong bộ nhớ riêng của app trên máy.
-      Những dữ liệu này không được gửi đến máy chủ nào{telemetry ? ', kể cả máy chủ thống kê mô tả bên dưới' : ''}. Website lưu cỡ chữ và lựa chọn nghe (bản audio, tự chuyển bài) trong trình duyệt.
+      Những dữ liệu này không được gửi đến máy chủ nào{telemetry ? ', kể cả máy chủ thống kê mô tả bên dưới' : ''}. Trong trình duyệt, website lưu cỡ chữ, lựa chọn nghe (bản audio, tự chuyển bài) và, khi bạn đã đóng hoặc bấm gợi ý tải ứng dụng, ngày gợi ý đó có thể hiện lại.
       Gỡ ứng dụng hoặc xóa dữ liệu trình duyệt sẽ xóa các dữ liệu đó.
     </p>
     <p>
@@ -129,7 +129,7 @@ const contact = 'tostreamentry@gmail.com';
       <p>
         <strong>Your progress stays on your device.</strong> The app stores reading positions, bookmarks and listening
         history in its private on-device storage; none of it is sent to any server{telemetry ? ', including the statistics server described below' : ''}. The website keeps
-        your text size and listening choices (audio version, auto-advance) in your browser. Uninstalling the app or clearing browser data removes it.
+        your text size, your listening choices (audio version, auto-advance) and, after you close or tap the app suggestion, the date it may show again in your browser. Uninstalling the app or clearing browser data removes it.
         A backup is a JSON file you export yourself and share wherever you choose. The app requests no
         microphone, location, contacts or photo access and uses no server push notifications. The daily reminder is
         optional, off by default, and is a local notification scheduled by your own device.
