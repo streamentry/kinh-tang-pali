@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import identity from '../../apps/mobile/app-identity.json' with { type: 'json' };
 import type { AppConfigEnvironment } from '../../apps/mobile/app.config';
 
@@ -240,4 +242,19 @@ test('iOS upload instructions use current App Store Connect API key flags', () =
   assert.ok(release.includes('signing_certificate="${IOS_SIGNING_CERTIFICATE:-iPhone Distribution}"'));
   assert.ok(release.includes('<key>signingCertificate</key><string>$signing_certificate</string>'));
   assert.ok(!release.includes('--apiKey') && !release.includes('--apiIssuer'));
+});
+
+test('release notes exist in both languages and fit Google Play and the App Store', () => {
+  // Python reads its own literals, so the length counted is the one the store receives.
+  const read = 'import ast, json, sys; tree = ast.parse(open(sys.argv[1], encoding="utf-8").read()); '
+    + 'print(json.dumps(next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == sys.argv[2])))';
+  for (const [script, name, limit] of [['store_play.py', 'RELEASE_NOTES', 500], ['store_asc.py', 'WHATS_NEW', 4000]] as const) {
+    const path = fileURLToPath(new URL(`../../apps/mobile/scripts/${script}`, import.meta.url));
+    const notes = JSON.parse(execFileSync('python3', ['-c', read, path, name], { encoding: 'utf8' })) as Record<string, string>;
+    assert.deepEqual(Object.keys(notes).sort(), ['en-US', 'vi'], name);
+    for (const [locale, text] of Object.entries(notes)) {
+      assert.ok(text.trim() && length(text) <= limit, `${name} ${locale}: ${length(text)}`);
+      assert.equal(text, text.normalize('NFC'), `${name} ${locale}`);
+    }
+  }
 });

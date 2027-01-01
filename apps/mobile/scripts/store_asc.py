@@ -66,8 +66,8 @@ REVIEW_NOTES = (
     "Sources page; the Pali root text is public domain (SuttaCentral)."
 )
 WHATS_NEW = {
-    "vi": "Audio tiếp tục chuyển bài khi ứng dụng chạy nền và khi khóa màn hình. Có thể dừng sau bài đang nghe. Lời nhắc mở bài đọc hoặc nghe gần nhất; không tự phát audio.",
-    "en-US": "Audio advances reliably in the background and with the screen locked. Stop after the current sutta. Daily reminders open your latest reading or listening place; audio starts only when you tap Play.",
+    "vi": "Chỉnh sửa bản dịch tiếng Việt của Kinh Đại Bát-niết-bàn (DN 16) và một số bài Tăng Chi Bộ. Ứng dụng bắt đầu gửi thống kê sử dụng ẩn danh đến máy chủ riêng của dự án, không gửi nội dung bạn đọc hay tìm. Mặc định bật; tắt trong Cài đặt.",
+    "en-US": "Corrections to the Vietnamese translation of DN 16 and some Aṅguttara Nikāya suttas. The app now sends anonymous usage statistics to our own server, never what you read or search. On by default; turn them off in Settings.",
 }
 SCREENSHOT_SETS = {"ios-iphone-6.9": "APP_IPHONE_67", "ios-ipad-13": "APP_IPAD_PRO_3GEN_129"}
 ASC_LOCALE_KEYS = {locale: key for key, locale in LOCALES.items()}
