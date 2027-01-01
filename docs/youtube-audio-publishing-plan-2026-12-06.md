@@ -102,6 +102,16 @@ The public publication index now records **150 of 11,397** eligible tracks; **11
 
 See the [Dec 12 publishing handoff](youtube-audio-publishing-handoff-2026-12-12.md) for the next-agent prompt and operating checklist.
 
+## Rollout evidence — 2027-01-01
+
+The publication ledger now contains **225 of 11,397** eligible videos, leaving **11,172**. The Jan 1 Pacific quota batch published 25 videos sequentially, from MN 6 through MN 11. The batch included the original and English-standard editions where present and the three audience editions for MN 7–11.
+
+- The final API reconciliation passed for 225 videos, 11 playlists, 225 playlist items, and 47 sutta pages with no errors.
+- For all 25 additions, YouTube confirmed public visibility, successful processing, the expected playlist, title, description, thumbnail, and Creative Commons license. Each YouTube description contained the canonical URL for its matching sutta. After readback, the local MP4 and thumbnail were removed. The source MP3s and site registrations were unchanged.
+- The rights-aware inventory reported no text-rights holds for the batch. Human listening and spoken-content review remain pending.
+- The 225-record website publication index is in PR [#2264](https://github.com/streamentry/kinh-tang-pali/pull/2264). Its CI is running; the Pages deployment and signed-out link check for the 25 new website links remain pending.
+- The next plan contains 25 tracks for Pacific quota date 2027-01-02, resetting at 08:00 UTC (15:00 ICT), beginning with MN 11 original. At the 25-video daily cap, 11,172 remaining tracks require at least 447 quota days, excluding interruptions and other platform limits.
+
 ## Website cross-links — 2026-12-08
 
 The /audio/ page links to the English and Vietnamese Internet Archive collections. Each\nsutta page links to published YouTube editions from the newest date-stamped index in\ndocs/, and only when the index has a complete successful API reconciliation and the\nrecord confirms public visibility, successful processing, and a verified thumbnail. The\nVietnamese Archive.org description already links to the project site. The English item\ndescription still needs that backlink; its page reports an active derive task, so edit it\nonly after that task clears and an Archive.org account is connected.
