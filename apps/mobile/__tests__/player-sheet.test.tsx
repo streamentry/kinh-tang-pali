@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { LanguageProvider } from '../src/LanguageProvider';
-import { ListeningSaveNotice, MiniPlayer, PlayerSheet } from '../src/PlayerSheet';
+import { LastPlayedBar, ListeningSaveNotice, MiniPlayer, PlayerSheet } from '../src/PlayerSheet';
 import { translate } from '../src/localization';
 
 const track = {
@@ -173,6 +173,20 @@ test('mini player is absent without a track and exposes pause and open actions w
   await fireEvent.press(view.getByRole('button', { name: translate('en', 'player.pauseAudio') }));
   expect(onOpen).toHaveBeenCalledTimes(1);
   expect(state.toggle).toHaveBeenCalledTimes(1);
+});
+
+test('last played bar names the recording, its saved place and resumes only when pressed', async () => {
+  const onResume = jest.fn();
+  const item = { track, position: 35, duration: 120, rate: 1, completed: false, updatedAt: 1 };
+  const view = await render(<LanguageProvider store={null}><LastPlayedBar item={item as never} title={track.title} onResume={onResume} /></LanguageProvider>);
+  expect(view.getByText(/0:35/)).toBeTruthy();
+  expect(onResume).not.toHaveBeenCalled();
+  await fireEvent.press(view.getByRole('button', { name: translate('en', 'player.resumeLast', { title: track.title }) }));
+  expect(onResume).toHaveBeenCalledTimes(1);
+  await view.unmount();
+  const done = await render(<LanguageProvider store={null}><LastPlayedBar item={{ ...item, completed: true } as never} title={track.title} onResume={onResume} /></LanguageProvider>);
+  expect(done.getByText(new RegExp(translate('en', 'listening.completed')))).toBeTruthy();
+  expect(done.getByRole('button').props.accessibilityValue).toEqual({ text: translate('en', 'listening.completed') });
 });
 
 test('save notice stays hidden at zero and displays unsaved work without a current track', async () => {

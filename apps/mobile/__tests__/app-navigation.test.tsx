@@ -1733,3 +1733,44 @@ test('hardware Back exits Saved, then closes a reading, and stays on Home', asyn
   expect(remove).toHaveBeenCalled();
   listener.mockRestore();
 });
+
+test('a restart offers the last played recording, and playback keeps the lists live until Stop', async () => {
+  const first = track('mn1'), second = track('mn2');
+  const saved = (item: typeof first, position: number) => ({ track: item, position, duration: 120, completed: false, rate: 1, updatedAt: 1_800_000_000_000 });
+  mockStore.listListenings.mockReturnValue([saved(second, 42), saved(first, 15)]);
+  const savedFetch = global.fetch;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const fetchMock = jest.fn(async () => { throw new Error('offline'); });
+  global.fetch = fetchMock as never;
+  try {
+    const view = await render(<App />);
+    const resume = () => view.queryByRole('button', { name: translate('en', 'player.resumeLast', { title: 'All the Defilements' }) });
+    await waitFor(() => expect(resume()).toBeTruthy());
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockPlayback.playTrack).not.toHaveBeenCalled();
+    await fireEvent.press(resume()!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    Object.assign(mockPlayback, { track: second, status: { ...mockPlayback.status, position: 77, duration: 120, playing: true } });
+    await view.rerender(<App />);
+    expect(view.getByText('1:17 / 2:00')).toBeTruthy();
+    expect(resume()).toBeNull();
+
+    // A recording that did not load still resumes from its saved place.
+    for (const problem of [{ loading: true }, { error: 'Network request failed' }]) {
+      const playing = mockPlayback.status;
+      Object.assign(mockPlayback, { status: { ...playing, position: 0, playing: false, ...problem } });
+      await view.rerender(<App />);
+      expect(view.getByText('0:42 / 2:00')).toBeTruthy();
+      Object.assign(mockPlayback, { status: playing });
+    }
+
+    Object.assign(mockPlayback, { track: null, status: { ...mockPlayback.status, playing: false } });
+    await view.rerender(<App />);
+    expect(resume()).toBeNull();
+    await view.unmount();
+  } finally {
+    global.fetch = savedFetch;
+    alert.mockRestore();
+  }
+});

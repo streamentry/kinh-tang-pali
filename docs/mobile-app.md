@@ -103,6 +103,9 @@ khi thay nguồn hoặc danh sách phần, không áp dụng mốc cũ vào mộ
 Mỗi lần đổi bài, app lưu mốc của bài hiện tại trước khi chuyển. Lịch sử nghe và vị trí
 được giữ riêng theo từng bản thu; màn hình `Đang nghe` / `Audio gần đây` cho phép
 tiếp tục lại từ mốc đã lưu.
+Bài vừa mở được ghi là bài nghe gần nhất ngay khi bắt đầu tải, nên app bị đóng hoặc
+mất mạng giữa chừng vẫn nhớ đúng bài. Sau khi mở lại app, thanh `Nghe gần nhất` hiện
+bài đó ở đáy màn hình cho đến khi có bài được nạp; bấm vào mới tải và phát.
 Nghe tiếp từ lịch sử lấy lại metadata của website; một URL đã lưu không tự trở
 thành bản thu hiện hành. Nếu bản nghe được chọn đã bị gỡ, không âm thầm đổi sang
 bản khác. Lần mở lại không tự phát âm thanh: người dùng chọn nghe tiếp.
@@ -148,7 +151,8 @@ nghe, thường là đầu kinh văn; thao tác chọn mốc `0` vẫn phát ph�
 ở bài đầu tiên không có bản đó; app không tự đổi giọng. Công tắc trong player lưu
 trên thiết bị. Tắt sẽ dừng ở cuối bài hiện tại; bật lại sau khi bài kết thúc sẽ
 tiếp tục bài kế tiếp. Nút `Bài trước` quay về bài vừa nghe và khôi phục mốc đã lưu;
-`Bài kế tiếp` lưu mốc hiện tại rồi chuyển sang bài trong cùng playlist. Hai nút
+`Bài kế tiếp` lưu mốc hiện tại rồi chuyển sang bài trong cùng playlist, tiếp từ mốc
+đã lưu nếu bài đó đang nghe dở. Tự chuyển ở cuối bài luôn bắt đầu từ mốc mặc định. Hai nút
 không nhảy qua chỗ trống của một bản nghe. Mỗi MP3 và playlist hiện hành đều cần
 Internet; chuyển giữa hai bài có thể có một khoảng nạp mạng. Nếu playlist trực tuyến
 không mở được, app vẫn thử phát bài đã chọn nhưng tắt điều khiển bài trước / kế.

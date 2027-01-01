@@ -449,8 +449,10 @@ test('a slow old seek and late source event cannot restart or overwrite the newl
   assert.equal(old.disposed, true);
   assert.equal(controller.getSnapshot().track?.uid, 'mn2');
   assert.equal(controller.getSnapshot().status.position, 10);
-  assert.equal(store.getListening(track('mn1')), null);
+  // mn1 was opened, so it is in the history, but only at its start: never the late 110.
+  assert.equal(store.getListening(track('mn1'))?.position, 10);
   assert.equal(store.getListening(track('mn2'))?.position, 10);
+  assert.deepEqual(store.listListenings().map(item => item.track.uid), ['mn2', 'mn1']);
 });
 
 test('pause while loading cancels pending autoplay', async t => {
@@ -569,6 +571,90 @@ test('manual next and previous keep queue order and save per-track listening pro
   assert.equal(controller.getSnapshot().track?.uid, 'mn2');
 });
 
+
+const recent = (store: ProgressStore) => store.listListenings().map(item => item.track.uid);
+
+test('the recording being opened is remembered as last played before it has loaded', async t => {
+  // One fixed clock: a switch within the same millisecond must still order correctly.
+  const { controller, players, store } = harness(false, () => 1_000); t.after(controller.dispose);
+  controller.playTrack(track('mn1'), undefined, [track('mn2'), track('mn3')]);
+  assert.deepEqual(recent(store), ['mn1']);
+  await load(players[0]);
+
+  assert.equal(controller.nextTrack(), true);
+  assert.equal(recent(store)[0], 'mn2');
+  await load(players[1]);
+
+  players[1].emit({ currentTime: 120, didJustFinish: true, playing: false });
+  assert.equal(recent(store)[0], 'mn3');
+  assert.equal(store.getListening(track('mn2'))?.completed, true);
+  assert.equal(store.getListening(track('mn3'))?.position, track('mn3').version.start_seconds);
+});
+
+test('a recording that fails to load stays the last played one without losing its saved position', async t => {
+  const { controller, players, store } = harness(); t.after(controller.dispose);
+  store.saveListening({ track: track('mn2'), position: 89, duration: 120, rate: 1, completed: false }, 1);
+  controller.playTrack(track('mn1')); await load(players[0]);
+  controller.playTrack(track('mn2'));
+  players[1].emit({ error: 'network disconnected' });
+  assert.equal(recent(store)[0], 'mn2');
+  assert.equal(store.getListening(track('mn2'))?.position, 89);
+});
+
+test('an automatic next that cannot load keeps the saved place of the recording it opened', async t => {
+  const { controller, players, store } = harness(); t.after(controller.dispose);
+  store.saveListening({ track: track('mn2'), position: 89, duration: 120, rate: 1.5, completed: false }, 1);
+  store.saveListening({ track: track('mn3'), position: 120, duration: 120, rate: 1, completed: true }, 1);
+  controller.playTrack(track('mn1'), undefined, [track('mn2')]); await load(players[0]);
+  players[0].emit({ currentTime: 120, didJustFinish: true, playing: false });
+  players[1].emit({ error: 'network disconnected' });
+  assert.equal(recent(store)[0], 'mn2');
+  assert.equal(store.getListening(track('mn2'))?.position, 89);
+  assert.equal(store.getListening(track('mn2'))?.rate, 1.5);
+
+  controller.playTrack(track('mn3'));
+  players[2].emit({ error: 'network disconnected' });
+  assert.equal(recent(store)[0], 'mn3');
+  assert.equal(store.getListening(track('mn3'))?.completed, true);
+});
+
+test('opening a recording whose saved place cannot be read writes nothing before it loads', async t => {
+  const store = new ThrowingReadStore('mn2');
+  const { controller, players } = harness(false, Date.now, store); t.after(controller.dispose);
+  controller.playTrack(track('mn1'), undefined, [track('mn2')]); await load(players[0]);
+  players[0].emit({ currentTime: 120, didJustFinish: true, playing: false });
+  assert.equal(controller.getSnapshot().track?.uid, 'mn2');
+  assert.deepEqual(recent(store), ['mn1']);
+});
+
+test('an automatic next that loads starts at the default and replaces the old place', async t => {
+  const { controller, players, store } = harness(); t.after(controller.dispose);
+  store.saveListening({ track: track('mn2'), position: 89, duration: 120, rate: 1, completed: false }, 1);
+  controller.playTrack(track('mn1'), undefined, [track('mn2')]); await load(players[0]);
+  players[0].emit({ currentTime: 120, didJustFinish: true, playing: false }); await load(players[1]);
+  assert.equal(store.getListening(track('mn2'))?.position, track('mn2').version.start_seconds);
+});
+
+test('manual next resumes an unfinished recording and restarts a finished one', async t => {
+  const { controller, players, store } = harness(); t.after(controller.dispose);
+  store.saveListening({ track: track('mn2'), position: 89, duration: 120, rate: 1, completed: false }, 1);
+  store.saveListening({ track: track('mn3'), position: 120, duration: 120, rate: 1, completed: true }, 1);
+  controller.playTrack(track('mn1'), undefined, [track('mn2'), track('mn3')]); await load(players[0]);
+  assert.equal(controller.nextTrack(), true); await load(players[1]);
+  assert.equal(controller.getSnapshot().status.position, 89);
+  assert.equal(store.getListening(track('mn2'))?.position, 89);
+  assert.equal(controller.nextTrack(), true); await load(players[2]);
+  assert.equal(controller.getSnapshot().status.position, track('mn3').version.start_seconds);
+});
+
+test('an unreadable saved position stops manual next without dropping the queue', async t => {
+  const { controller, players } = harness(false, Date.now, new ThrowingReadStore('mn2')); t.after(controller.dispose);
+  controller.playTrack(track('mn1'), undefined, [track('mn2')]); await load(players[0]);
+  assert.equal(controller.nextTrack(), false);
+  assert.equal(controller.getSnapshot().track?.uid, 'mn1');
+  assert.equal(controller.getSnapshot().status.queueRemaining, 1);
+  assert.match(controller.getSnapshot().status.error ?? '', /Không đọc được vị trí nghe/);
+});
 
 test('manual next and previous resume after a completed track', async t => {
   const { controller, players } = harness(); t.after(controller.dispose);

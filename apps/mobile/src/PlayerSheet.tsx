@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Te
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import type { usePlayback } from './usePlayback';
+import type { SavedListening } from './storage-core';
 import { colors } from './theme';
 import { Button, clock, Icon, IconButton, InfoRow, pressFeedback, ui } from './ui';
 import { trackKey, type NativeTrack } from '../../../src/lib/native/protocol';
@@ -162,6 +163,22 @@ export function MiniPlayer({ playback, onOpen }: { playback: Playback; onOpen():
     </Pressable>
     <IconButton icon={status.playing ? 'pause' : 'play'} label={status.playing ? t('player.pauseAudio') : status.loading ? t('player.stopLoading') : t('player.playAudio')} onPress={playback.toggle} />
   </View>;
+}
+
+/** After a restart nothing is loaded, so offer the last recording without
+ * starting audio or contacting the website until the listener asks. */
+export function LastPlayedBar({ item, title, onResume }: { item: SavedListening; title: string; onResume(): void }) {
+  const { t } = useLanguage();
+  const place = item.completed ? t('listening.completed') : clock(item.position);
+  return <Pressable onPress={onResume} accessibilityRole="button" accessibilityLabel={t('player.resumeLast', { title })} accessibilityValue={{ text: place }}
+    style={({ pressed }) => pressFeedback(styles.mini, pressed)}>
+    <View style={styles.miniInfo}>
+      <Icon name="headset-outline" />
+      <View style={ui.grow}><Text numberOfLines={1} style={styles.miniTitle}>{title}</Text>
+        <Text numberOfLines={1} style={ui.small}>{t('player.lastPlayed')} · {place}</Text></View>
+    </View>
+    <View style={ui.iconButton}><Icon name="play" /></View>
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({
