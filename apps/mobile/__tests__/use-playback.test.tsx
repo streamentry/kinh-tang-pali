@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync } from 'expo-audio';
 import { usePlayback } from '../src/usePlayback';
 
@@ -192,3 +193,55 @@ test.each([
     expect.objectContaining({ artist: label, albumTitle }), expect.any(Object));
   await hook.unmount();
 });
+
+test('an Android player that goes idle before playing is replaced', async () => {
+  const stalled = singlePlayer();
+  const replacement = singlePlayer();
+  stalled.player.play = jest.fn(); // Accepted, but no audio follows.
+  const players = [stalled, replacement];
+  (createAudioPlayer as jest.Mock).mockReset().mockImplementation(() => players.shift()!.player);
+  const store = makeStore();
+  const hook = await renderHook(() => usePlayback(store as never));
+  await act(async () => { hook.result.current.playTrack(track as never); });
+  await waitFor(() => expect(stalled.player.play).toHaveBeenCalledTimes(1));
+
+  await act(async () => {
+    stalled.listeners.get('playbackStatusUpdate')?.({
+      playbackState: 'idle', isLoaded: false, currentTime: 10, duration: 120, playing: false,
+      isBuffering: false, didJustFinish: false, error: null,
+    });
+  });
+  await waitFor(() => expect(replacement.player.play).toHaveBeenCalledTimes(1));
+  expect(hook.result.current.status.playing).toBe(true);
+  expect(stalled.player.release).toHaveBeenCalled();
+  await hook.unmount();
+});
+
+test.each([['android', 2], ['ios', 1]] as const)(
+  'an unloaded playlist before playing on %s uses %i playlist(s)', async (os, expected) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os);
+    const listeners: ((status: unknown) => void)[] = [];
+    (createAudioPlaylist as jest.Mock).mockReset().mockImplementation(() => ({
+      currentIndex: 0, currentTime: 0, isLoaded: true, playing: false, isBuffering: false, playbackRate: 1,
+      play: jest.fn(), pause: jest.fn(), seekTo: jest.fn(async () => {}), setActiveForLockScreen: jest.fn(),
+      addListener: jest.fn((event: string, listener: (status: unknown) => void) => {
+        if (event === 'playlistStatusUpdate') listeners.push(listener);
+        return { remove: jest.fn() };
+      }),
+      release: jest.fn(),
+    }));
+    const version = { ...track.version, url: 'https://audio.example.org/mn1-1.mp3', parts: [
+      { url: 'https://audio.example.org/mn1-1.mp3', duration_seconds: 60 },
+      { url: 'https://audio.example.org/mn1-2.mp3', duration_seconds: 60 },
+    ] };
+    const store = makeStore();
+    const hook = await renderHook(() => usePlayback(store as never));
+    await act(async () => { hook.result.current.playTrack({ ...track, version } as never); });
+    await act(async () => {
+      listeners[0]({ currentIndex: 0, currentTime: 10, isLoaded: false, playing: false,
+        isBuffering: false, didJustFinish: false, error: null });
+    });
+    expect(createAudioPlaylist).toHaveBeenCalledTimes(expected);
+    await hook.unmount();
+    platform.restore();
+  });

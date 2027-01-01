@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioStatus } from 'expo-audio';
 import { PlaybackController, type PlaybackPlatform, type PlayerEvent } from './playback-core';
 import { playlistEvent } from './playlist-clock';
@@ -27,6 +27,7 @@ const eventOf = (status: AudioStatus): PlayerEvent => ({
   isBuffering: status.isBuffering,
   didJustFinish: status.didJustFinish,
   error: status.error,
+  stopped: status.playbackState === 'idle', // Only Android reports this state.
 });
 
 function nativePlatform(): PlaybackPlatform {
@@ -60,7 +61,12 @@ function nativePlatform(): PlaybackPlatform {
           },
           subscribe(listener) {
             const statusSubscription = playlist.addListener('playlistStatusUpdate', status => {
-              lastEvent = playlistEvent(remainingParts, status);
+              lastEvent = {
+                ...playlistEvent(remainingParts, status),
+                // Android playlists omit the state name, but only a stopped one is
+                // neither loaded nor buffering. iOS is also unloaded between parts.
+                stopped: Platform.OS === 'android' && !status.isLoaded && !status.isBuffering && !status.didJustFinish,
+              };
               listener(lastEvent);
             });
             const trackSubscription = playlist.addListener('trackChanged', () => {

@@ -1046,3 +1046,60 @@ test('a native next-part load that never finishes becomes a retryable error and 
   assert.equal(players[0].disposed, true);
   assert.equal(store.getListening(item)?.position, 49);
 });
+
+/** Android's event for a player that stopped without EOF or an error. */
+const stopped = { isLoaded: false, isBuffering: false, playing: false, stopped: true };
+
+/** A player whose play() starts buffering and has not produced audio yet. */
+function holdStart(player: FakePlayer) {
+  player.play = () => { player.playCalls++; player.emit({ isLoaded: false, isBuffering: true }); };
+}
+
+test('a next sutta that stops before playing is reloaded without waiting for a timer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); // Android suspends JS timers in the background.
+  const { controller, players, urls } = harness(); t.after(controller.dispose);
+  const next = { ...track('mn2'), version: { ...track('mn2').version, start_seconds: 12 } };
+  controller.playTrack(track(), 0, [next]); await load(players[0]);
+  players[0].emit({ currentTime: 120, playing: false, didJustFinish: true });
+  holdStart(players[1]); await load(players[1]);
+  players[1].emit(stopped);
+
+  assert.equal(players.length, 3);
+  assert.equal(urls[2], urls[1]);
+  assert.equal(players[0].disposed, false, 'the audio session stays alive until the next sutta plays');
+  await load(players[2]);
+  assert.deepEqual(players[2].seekCalls, [12]);
+  const { track: current, status } = controller.getSnapshot();
+  assert.equal(current?.uid, 'mn2');
+  assert.equal(status.playing, true);
+  assert.equal(status.error, null);
+  assert.equal(players[0].disposed && players[1].disposed, true);
+});
+
+test('a sutta that keeps stopping becomes a visible error after three reloads', async t => {
+  const { controller, players } = harness(); t.after(controller.dispose);
+  controller.playTrack(track(), 20);
+  for (let index = 0; index < 4; index++) {
+    assert.equal(players.length, index + 1);
+    holdStart(players[index]); await load(players[index]);
+    players[index].emit(stopped);
+  }
+  assert.equal(players.length, 4);
+  assert.match(controller.getSnapshot().status.error ?? '', /Không phát được audio/);
+  assert.equal(controller.getSnapshot().status.position, 20);
+  assert.ok(players.every(player => player.disposed));
+});
+
+test('a stop after audio was heard, or after a pause, never restarts playback', async t => {
+  const heard = harness(); t.after(heard.controller.dispose);
+  heard.controller.playTrack(track(), 20); await load(heard.players[0]);
+  heard.players[0].emit(stopped);
+  assert.equal(heard.players.length, 1);
+
+  const paused = harness(); t.after(paused.controller.dispose);
+  paused.controller.playTrack(track(), 20);
+  holdStart(paused.players[0]); await load(paused.players[0]);
+  paused.controller.pause();
+  paused.players[0].emit(stopped);
+  assert.equal(paused.players.length, 1);
+});
