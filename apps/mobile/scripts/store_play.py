@@ -34,9 +34,24 @@ IDENTITY = json.loads((APP / "app-identity.json").read_text())
 LOCALES = {"vi": "vi", "en": "en-US"}  # app-identity key -> Play language
 BASE = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
+# Google Play goes from 1.0.1 to 1.0.9, so these notes cover every version in between.
 RELEASE_NOTES = {
-    "vi": "Audio tiếp tục chuyển bài khi ứng dụng chạy nền và khi khóa màn hình. Có thể dừng sau bài đang nghe. Lời nhắc mở bài đọc hoặc nghe gần nhất; không tự phát audio.",
-    "en-US": "Audio advances reliably in the background and with the screen locked. Stop after the current sutta. Daily reminders open your latest reading or listening place; audio starts only when you tap Play.",
+    "vi": (
+        "• Kinh văn đọc được ngoại tuyến ngay sau khi cài.\n"
+        "• Audio tự chuyển bài khi chạy nền và khi khóa màn hình.\n"
+        "• Giao diện tiếng Việt hoặc English.\n"
+        "• Ghi chú riêng, chia sẻ bài kinh và lời nhắc hằng ngày.\n"
+        "• Chỉnh sửa một số bản dịch tiếng Việt.\n"
+        "• Thống kê sử dụng ẩn danh, không gửi nội dung bạn đọc hay tìm. Mặc định bật; tắt trong Cài đặt."
+    ),
+    "en-US": (
+        "• Suttas are ready offline as soon as you install.\n"
+        "• Audio moves to the next sutta in the background and with the screen locked.\n"
+        "• Interface in English or Vietnamese.\n"
+        "• Private notes, sutta sharing and a daily reminder.\n"
+        "• Corrections to some Vietnamese translations.\n"
+        "• Anonymous usage statistics, never what you read or search. On by default; turn them off in Settings."
+    ),
 }
 TOKEN_REQUEST_TIMEOUT_SECONDS = 30
 _token: dict = {}
