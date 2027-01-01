@@ -22,7 +22,10 @@ const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => 
 
 function release(script: keyof typeof scripts, telemetry: Record<string, string>) {
   const run = spawnSync('bash', [`scripts/${script}`], {
-    cwd: mobile, encoding: 'utf8', timeout: 60_000, env: { ...clean, APP_BUILD_NUMBER: '1', ...scripts[script].env, ...telemetry },
+    cwd: mobile, encoding: 'utf8', timeout: 60_000,
+    // Node passes coverage on to child processes unless it is unset here. The check loads the app's source in its own
+    // process, and those extra copies break the app's 100% coverage gate.
+    env: { ...clean, NODE_V8_COVERAGE: undefined, APP_BUILD_NUMBER: '1', ...scripts[script].env, ...telemetry },
   });
   const output = run.stdout + run.stderr;
   assert.equal(run.status, 1, output);
