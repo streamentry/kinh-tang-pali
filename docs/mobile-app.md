@@ -377,6 +377,10 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
 - Build có chữ ký dựng trên máy: `scripts/release-ios.sh` (Xcode, chữ ký phân phối của
   team trong `app.config.ts`) và `scripts/release-android.sh` (AAB ký bằng upload key;
   Google ký lại bằng app signing key qua Play App Signing).
+- Cả hai script dừng ngay từ đầu nếu `EXPO_PUBLIC_TELEMETRY_ENDPOINT` hoặc `EXPO_PUBLIC_TELEMETRY_KEY`
+  thiếu hay sai dạng, hoặc nếu bản dựng không báo môi trường `production`
+  (`scripts/check-telemetry-config.ts`, không in giá trị). Hãy `export` các biến này trong shell,
+  hoặc thêm dòng `export` vào `store.env`; script không đọc tệp `.env` của Expo. Bản dựng EAS không đi qua bước kiểm này.
 - Nếu keychain có nhiều chứng thư phân phối cùng tên, đặt `IOS_SIGNING_CERTIFICATE`
   thành SHA-1 của chứng thư nằm trong provisioning profile App Store. Mặc định theo
   tên có thể chọn nhầm chứng thư khác cùng team.

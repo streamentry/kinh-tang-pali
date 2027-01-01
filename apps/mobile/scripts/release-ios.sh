@@ -2,6 +2,7 @@
 # Build a distribution-signed App Store .ipa on this Mac.
 #
 #   source ~/.config/kinh-tang-pali/store.env   # ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH
+#   export EXPO_PUBLIC_TELEMETRY_ENDPOINT and EXPO_PUBLIC_TELEMETRY_KEY (see docs/mobile-app.md)
 #   set APP_BUILD_NUMBER to the next unused build number, then run this script
 #   set IOS_SIGNING_CERTIFICATE to the profile certificate's SHA-1 if same-name identities exist
 #
@@ -18,6 +19,10 @@ cd "$(dirname "$0")/.."
 : "${ASC_ISSUER_ID:?Source ~/.config/kinh-tang-pali/store.env first}"
 : "${ASC_KEY_PATH:?Source ~/.config/kinh-tang-pali/store.env first}"
 export LANG=en_US.UTF-8 EXPO_PUBLIC_APP_VARIANT=production
+
+# Without these settings the app silently sends nothing, so stop before the slow steps.
+node --import tsx scripts/check-telemetry-config.ts
+
 team="${IOS_TEAM_ID:-7MBXZKYSY4}"
 profile="${IOS_PROFILE_NAME:-Kinh Tang Pali App Store}"
 signing_certificate="${IOS_SIGNING_CERTIFICATE:-iPhone Distribution}"
