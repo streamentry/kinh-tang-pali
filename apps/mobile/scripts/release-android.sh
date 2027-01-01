@@ -3,6 +3,7 @@
 #
 #   source the existing store.env for Play API credentials
 #   source the private signing.env from the upload-key backup
+#   export EXPO_PUBLIC_TELEMETRY_ENDPOINT and EXPO_PUBLIC_TELEMETRY_KEY (see docs/mobile-app.md)
 #   set APP_BUILD_NUMBER to the next unused versionCode, then run this script
 #
 # signing.env supplies ANDROID_UPLOAD_KEYSTORE and ANDROID_UPLOAD_KEYSTORE_PASSWORD.
@@ -15,6 +16,10 @@ cd "$(dirname "$0")/.."
 : "${APP_BUILD_NUMBER:?Set APP_BUILD_NUMBER higher than the last versionCode uploaded to Play}"
 : "${ANDROID_UPLOAD_KEYSTORE_PASSWORD:?Source the private Android signing.env after store.env}"
 export EXPO_PUBLIC_APP_VARIANT=production
+
+# Without these settings the app silently sends nothing, so stop before the slow steps.
+node --import tsx scripts/check-telemetry-config.ts
+
 keystore="${ANDROID_UPLOAD_KEYSTORE:-$HOME/.config/kinh-tang-pali/upload-keystore.jks}"
 [[ -f "$keystore" ]] || { echo "Upload keystore not found: $keystore" >&2; exit 1; }
 keystore_password="$ANDROID_UPLOAD_KEYSTORE_PASSWORD"
