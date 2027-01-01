@@ -31,6 +31,8 @@ export interface PlayerEvent {
   isBuffering: boolean;
   didJustFinish: boolean;
   error?: string | null;
+  /** Android only: the native player stopped without reaching EOF or an error. */
+  stopped?: boolean;
 }
 export interface PlayerPort {
   play(): void;
@@ -64,6 +66,9 @@ interface Session {
   confirmedPosition: boolean;
   restoredAt: number;
   desiredPlaying: boolean;
+  /** Play was requested, but no audio has been heard from this player yet. */
+  starting: boolean;
+  restarts: number;
   timeout: ReturnType<typeof setTimeout> | null;
 }
 
@@ -72,6 +77,8 @@ const idle: PlaybackStatus = {
   rate: 1, completed: false, queueRemaining: 0, previousAvailable: false, autoNext: true,
   preferenceError: null, stopAfterCurrent: false,
 };
+/** Enough for a passing fault; a lasting one must become a visible error. */
+const maxRestarts = 3;
 const saveError = 'Chưa lưu được vị trí nghe trên thiết bị. Hãy thử lưu lại.';
 // All call sites validate user/native numbers before they reach this clamp.
 const bound = (value: number, duration: number) => Math.max(0, Math.min(value, duration));
@@ -271,7 +278,7 @@ export class PlaybackController {
     this.load(track, position, true);
   };
 
-  private load(track: NativeTrack, seconds: number, desiredPlaying: boolean, handoff = false) {
+  private load(track: NativeTrack, seconds: number, desiredPlaying: boolean, handoff = false, restarts = 0) {
     const previous = this.session;
     if (handoff && previous) {
       this.session = null; // Stop accepting events while retaining the ended player.
@@ -297,7 +304,7 @@ export class PlaybackController {
       const session: Session = {
         track, player, unsubscribe: () => {}, partIndex: location.index, nativeMultipart, offset, target: location.time,
         prepared: false, restoring: false, ready: false, confirmedPosition: false, restoredAt: 0,
-        desiredPlaying, timeout: null,
+        desiredPlaying, starting: false, restarts, timeout: null,
       };
       this.session = session;
       session.unsubscribe = player.subscribe(event => this.onStatus(session, event));
@@ -323,6 +330,18 @@ export class PlaybackController {
     }
     const { status } = this.snapshot;
     const { track } = session;
+    if (session.starting && event.stopped) {
+      // Act on the event itself: Android suspends JS timers in the background,
+      // so the timeout below cannot rescue a queue that stalls there. Once audio
+      // has been heard, a stop may be the listener's own (a headset button).
+      if (session.restarts >= maxRestarts) {
+        this.fail(new Error('Audio stopped before playing'));
+      } else {
+        this.load(track, status.position, true, true, session.restarts + 1);
+      }
+      return;
+    }
+    if (event.playing && !event.isBuffering) session.starting = false;
     if (!event.didJustFinish && (!event.isLoaded || event.isBuffering)) {
       this.update({ loading: true });
       // AVQueuePlayer can become unloaded between parts. Do not wait forever
@@ -406,6 +425,7 @@ export class PlaybackController {
     const { track } = session;
     session.desiredPlaying = true;
     if (!session.ready) return;
+    session.starting = true;
     try {
       session.player.setLockScreen(true, track);
       session.player.play();
@@ -415,6 +435,7 @@ export class PlaybackController {
   pause = () => {
     if (!this.session) return;
     this.session.desiredPlaying = false;
+    this.session.starting = false;
     try { this.session.player.pause(); } catch (error) { this.fail(error); }
     this.update({ playing: false });
     this.flush();

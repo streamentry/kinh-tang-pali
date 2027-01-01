@@ -128,6 +128,11 @@ chỉ số phần và thời gian trong phần để tính một mốc cộng d�
 qua ranh giới phần, app mở đúng phần và giữ các phần sau trong hàng đợi native.
 MP3 và metadata vẫn lấy nguyên từ nguồn web, không ghép hay tạo bản thu khác.
 
+Trên Android, nếu player dừng trước khi bài kịp phát mà không báo lỗi, app nạp lại
+bài đó, tối đa ba lần, rồi mới báo lỗi. App làm việc này ngay khi nhận sự kiện của
+player, vì React Native tạm ngưng timer khi app chạy nền. Khi bài đã phát ra tiếng,
+app không tự phát lại sau một lệnh dừng, vì đó có thể là nút dừng trên tai nghe.
+
 | Điều khiển | Phạm vi thời gian |
 | --- | --- |
 | Đồng hồ, thanh tua và nút tua trong app | Cả bài kinh, cộng dồn các phần |
