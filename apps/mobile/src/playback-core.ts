@@ -102,6 +102,7 @@ export class PlaybackController {
   private autoNext = true;
   private lastSaveAttemptAt = 0;
   private lastCapturedSignature = '';
+  private lastActivityAt = 0;
   private pendingSaves = new Map<string, SavedListening>();
 
   constructor(
@@ -199,12 +200,32 @@ export class PlaybackController {
     const signature = JSON.stringify([key, position, status.rate, status.completed]);
     if (signature === this.lastCapturedSignature) return;
     this.lastCapturedSignature = signature;
+    // Never order newer activity before older activity in this session.
+    this.lastActivityAt = Math.max(this.now(), this.lastActivityAt);
     // Coalesce only the same recording. A later position (including a backward
     // seek) replaces its pending snapshot; unchanged retries retain its date.
     this.pendingSaves.set(key, {
       track, position, duration: status.duration, rate: status.rate, completed: status.completed,
-      updatedAt: this.now(),
+      updatedAt: this.lastActivityAt,
     });
+  }
+
+  /** "Last played" is the recording being opened, even if the app closes or the
+   * network fails before it loads. Until it does load, keep its saved place:
+   * an automatic next starts at the default and must not erase it on failure.
+   * Opening can share a millisecond with the previous recording's final save,
+   * so it must sort strictly after it. */
+  private rememberOpened(track: NativeTrack) {
+    let saved: SavedListening | null;
+    try { saved = this.latestListening(track); }
+    catch { return; } // Never overwrite a record that could not be read.
+    const { position, duration, rate } = this.snapshot.status;
+    this.lastActivityAt = Math.max(this.now(), this.lastActivityAt + 1);
+    this.lastCapturedSignature = '';
+    this.pendingSaves.set(trackKey(track), {
+      ...(saved ?? { position, duration, rate, completed: false }), track, updatedAt: this.lastActivityAt,
+    });
+    this.flush();
   }
 
   private latestListening(track: NativeTrack): SavedListening | null {
@@ -292,11 +313,14 @@ export class PlaybackController {
     const parts = partsOf(track);
     const location = locatePart(parts, seconds);
     const offset = parts.slice(0, location.index).reduce((sum, part) => sum + part.duration_seconds, 0);
+    const current = this.snapshot.track;
+    const opened = !current || trackKey(current) !== trackKey(track);
     this.update({
       position: bound(seconds, track.version.duration_seconds), duration: track.version.duration_seconds,
       playing: false, loading: true, error: null, completed: false, queueRemaining: this.queue.length,
       previousAvailable: this.history.length > 0,
     }, track);
+    if (opened) this.rememberOpened(track);
     try {
       const remainingParts = parts.slice(location.index);
       const nativeMultipart = Boolean(this.platform.supportsNativeMultipart && remainingParts.length > 1);
@@ -467,15 +491,32 @@ export class PlaybackController {
 
   skip = (seconds: number) => { this.seek(this.snapshot.status.position + seconds); };
 
-  /** Move to the next track in this listening queue, saving the current offset. */
+  /** Where the listener left an unfinished recording, otherwise its default start. */
+  private resumePoint(track: NativeTrack): { position: number; rate: number } | null {
+    let saved: SavedListening | null;
+    try { saved = this.latestListening(track); }
+    catch {
+      this.update({ error: 'Không đọc được vị trí nghe đã lưu. Dữ liệu vẫn được giữ lại.' });
+      return null;
+    }
+    return saved && !saved.completed ? { position: saved.position, rate: saved.rate }
+      : { position: track.version.start_seconds, rate: this.snapshot.status.rate };
+  }
+
+  /** Move to the next track in this listening queue, saving the current offset.
+   * A deliberate move resumes unfinished progress at the speed in use now;
+   * auto-next starts at the default. */
   nextTrack = (): boolean => {
     const current = this.snapshot.track;
-    const next = this.queue.shift();
+    const next = this.queue[0];
     if (!current || !next) return false;
+    const point = this.resumePoint(next);
+    if (!point) return false;
     const resume = this.snapshot.status.completed || (this.session?.desiredPlaying ?? this.snapshot.status.playing);
     this.flush();
+    this.queue.shift();
     this.remember(current);
-    this.load(next, next.version.start_seconds, resume);
+    this.load(next, point.position, resume);
     return true;
   };
 
@@ -484,20 +525,15 @@ export class PlaybackController {
     const current = this.snapshot.track;
     const previous = this.history[this.history.length - 1];
     if (!current || !previous) return false;
-    let saved: SavedListening | null;
-    try { saved = this.latestListening(previous); }
-    catch {
-      this.update({ error: 'Không đọc được vị trí nghe đã lưu. Dữ liệu vẫn được giữ lại.' });
-      return false;
-    }
-    const position = saved && !saved.completed ? saved.position : previous.version.start_seconds;
+    const point = this.resumePoint(previous);
+    if (!point) return false;
     const resume = this.snapshot.status.completed || (this.session?.desiredPlaying ?? this.snapshot.status.playing);
     this.flush();
     this.history.pop();
     this.queue.unshift(current);
-    this.update({ rate: saved && !saved.completed ? saved.rate : this.snapshot.status.rate,
+    this.update({ rate: point.rate,
       queueRemaining: this.queue.length, previousAvailable: this.history.length > 0, stopAfterCurrent: false });
-    this.load(previous, position, resume);
+    this.load(previous, point.position, resume);
     return true;
   };
 

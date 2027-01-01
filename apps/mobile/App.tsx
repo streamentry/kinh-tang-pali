@@ -17,7 +17,8 @@ import { NativeReaderScreen, type NativeReaderHandle } from './src/NativeReaderS
 import { useOfflineTextDatabase } from './src/offline-text-database';
 import { catalogTitle, type OfflineCatalog, type OfflineCatalogItem } from './src/offline-database-core';
 import { dailyReadingForDate, latestReminderTarget, localDateKey } from './src/daily-reading';
-import { ListeningSaveNotice, MiniPlayer, PlayerSheet } from './src/PlayerSheet';
+import { LastPlayedBar, ListeningSaveNotice, MiniPlayer, PlayerSheet } from './src/PlayerSheet';
+import { useLastPlayed, withLivePosition } from './src/last-played';
 import { NavigationRequests } from './src/navigation-requests';
 import { DAILY_REMINDER_PRESETS, formatDailyReminderTime, type DailyReminderTime } from './src/daily-reminder';
 import { addDailyReminderResponseListener, cancelDailyReminderNotifications, getLastDailyReminderResponse, scheduleDailyReminderNotification } from './src/daily-reminder-notifications';
@@ -452,7 +453,8 @@ function Companion({ store }: { store: ProgressStore }) {
   });
   // Show the most recent recording for each variant, while backups retain all
   // source-specific positions for recoverability after editorial updates.
-  const listenings = records.listenings.filter((item, index, all) => all.findIndex(other => other.track.uid === item.track.uid && other.track.version.id === item.track.version.id) === index);
+  const listenings = withLivePosition(records.listenings, playback.track, playback.status).filter((item, index, all) => all.findIndex(other => other.track.uid === item.track.uid && other.track.version.id === item.track.version.id) === index);
+  const lastPlayed = useLastPlayed(playback.track, listenings);
   const currentNote = page.uid ? records.notes.find(item => normalizePageUrl(item.pageUrl) === normalizePageUrl(page.url)) ?? null : null;
   const enableDailyReminder = async (time: DailyReminderTime) => {
     const previous = dailyReminder;
@@ -621,6 +623,7 @@ function Companion({ store }: { store: ProgressStore }) {
       </ScrollView>}
     </View>
     <MiniPlayer playback={playerControls} onOpen={() => { cancelPendingAudio(); setPlayerVisible(true); }} />
+    {lastPlayed && !page.uid && <LastPlayedBar item={lastPlayed} title={displayTitle(lastPlayed.track.uid, lastPlayed.track.title)} onResume={() => resumeAudio(lastPlayed)} />}
     {!page.uid && <View style={styles.tabs} accessibilityRole="tablist">
       {([{ id: 'home', label: t('tab.home'), icon: 'home-outline' }, { id: 'reader', label: t('tab.library'), icon: 'book-outline' }, { id: 'saved', label: t('tab.saved'), icon: 'bookmark-outline' }] as { id: Tab; label: string; icon: IconName }[]).map(item => <Pressable key={item.id}
         accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => selectTab(item.id)} style={styles.tab}>
