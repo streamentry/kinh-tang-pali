@@ -2,6 +2,7 @@
 """Reconcile public YouTube videos, playlist order, links, and local cleanup evidence."""
 import argparse
 import json
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,6 +33,47 @@ def artwork_for(evidence, track):
 def pages(items, size=50):
     for start in range(0, len(items), size):
         yield items[start:start + size]
+
+
+def check_video_item(item, expected):
+    if not item:
+        return {
+            "key": expected["key"], "video_id": expected["video_id"],
+            "channel_ok": False, "title_ok": False, "description_ok": False,
+            "processing": None, "video_visibility": None, "youtube_license": None,
+            "license_ok": False, "made_for_kids": None, "thumbnail_present": False,
+            "synthetic_disclosure_submitted": expected["synthetic_disclosure_submitted"],
+        }, ["video_missing"]
+
+    status = item.get("status", {})
+    processing = item.get("processingDetails", {}).get("processingStatus")
+    snippet = item.get("snippet", {})
+    check = {
+        "key": expected["key"], "video_id": expected["video_id"],
+        "channel_ok": snippet.get("channelId") == expected["channel_id"],
+        "title_ok": snippet.get("title") == expected["title"],
+        "description_ok": snippet.get("description") == expected["description"],
+        "processing": processing,
+        "video_visibility": status.get("privacyStatus"),
+        "youtube_license": status.get("license"),
+        "license_ok": status.get("license") == expected["youtube_license"],
+        "made_for_kids": status.get("selfDeclaredMadeForKids"),
+        "thumbnail_present": bool(snippet.get("thumbnails")),
+        "synthetic_disclosure_submitted": expected["synthetic_disclosure_submitted"],
+    }
+    mismatches = []
+    for field, label in (("channel_ok", "channel"), ("title_ok", "title"),
+                         ("description_ok", "description"), ("license_ok", "license"),
+                         ("thumbnail_present", "thumbnail")):
+        if not check[field]:
+            mismatches.append(label)
+    if processing != "succeeded":
+        mismatches.append("processing")
+    if status.get("privacyStatus") != "public":
+        mismatches.append("visibility")
+    if status.get("selfDeclaredMadeForKids") is not expected["made_for_kids"]:
+        mismatches.append("made_for_kids")
+    return check, mismatches
 
 
 def main():
@@ -96,7 +138,8 @@ def main():
         expected_title = video_title(track, __import__("youtube_render").EDITIONS[track["edition"]])
         expected_description = video_description(track, __import__("youtube_render").EDITIONS[track["edition"]], art, pid)
         expected_videos[state["video_id"]] = {
-            "key": key, "title": expected_title, "description": expected_description,
+            "key": key, "video_id": state["video_id"],
+            "title": expected_title, "description": expected_description,
             "playlist_id": pid, "playlist_item_id": item_id,
             "made_for_kids": rights_record.get("made_for_kids"),
             "synthetic_disclosure_submitted": rights_record.get("synthetic_disclosure") is True,
@@ -119,33 +162,32 @@ def main():
 
     video_checks = []
     for video_id, expected in expected_videos.items():
+        expected["channel_id"] = args.channel
         item = remote_videos.get(video_id)
-        if not item:
-            errors.append(f"{expected['key']}: YouTube videos.list did not return {video_id}")
-            continue
-        status = item.get("status", {})
-        processing = item.get("processingDetails", {}).get("processingStatus")
-        snippet = item.get("snippet", {})
-        check = {
-            "key": expected["key"], "video_id": video_id,
-            "channel_ok": snippet.get("channelId") == args.channel,
-            "title_ok": snippet.get("title") == expected["title"],
-            "description_ok": snippet.get("description") == expected["description"],
-            "processing": processing,
-            "video_visibility": status.get("privacyStatus"),
-            "youtube_license": status.get("license"),
-            "license_ok": status.get("license") == expected["youtube_license"],
-            "made_for_kids": status.get("selfDeclaredMadeForKids"),
-            "thumbnail_present": bool(snippet.get("thumbnails")),
-            "synthetic_disclosure_submitted": expected["synthetic_disclosure_submitted"],
-        }
+        mismatches = []
+        check = None
+        attempts = 0
+        for attempt, delay in enumerate((0, 2, 5, 10, 20, 30), start=1):
+            if attempt > 1:
+                time.sleep(delay)
+                result = api_json(session, "GET", "videos", "Retry reconcile video readback",
+                                  params={"part": "id,snippet,status,processingDetails", "id": video_id})
+                rows = result.get("items", [])
+                item = rows[0] if len(rows) == 1 else None
+            elif item is None:
+                result = api_json(session, "GET", "videos", "Retry missing reconcile video",
+                                  params={"part": "id,snippet,status,processingDetails", "id": video_id})
+                rows = result.get("items", [])
+                item = rows[0] if len(rows) == 1 else None
+            check, mismatches = check_video_item(item, expected)
+            attempts = attempt
+            if not mismatches:
+                break
+        check["readback_attempts"] = attempts
+        check["mismatch_fields"] = mismatches
         video_checks.append(check)
-        if (not check["channel_ok"] or not check["title_ok"] or not check["description_ok"]
-                or processing != "succeeded" or status.get("privacyStatus") != "public"
-                or not check["license_ok"]
-                or status.get("selfDeclaredMadeForKids") is not expected["made_for_kids"]
-                or not check["thumbnail_present"]):
-            errors.append(f"{expected['key']}: YouTube video readback differs from expected metadata/state")
+        if mismatches:
+            errors.append(f"{expected['key']}: YouTube video readback differs after {attempts} attempts ({', '.join(mismatches)})")
 
     playlist_ids = sorted({value["playlist_id"] for value in expected_videos.values()})
     remote_playlists = {}
