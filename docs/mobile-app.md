@@ -396,9 +396,12 @@ Tên và nội dung trang cửa hàng theo từng ngôn ngữ nằm ở
 - Nếu macOS keychain có nhiều chứng thư phân phối cùng tên, đặt
   `IOS_SIGNING_CERTIFICATE` thành SHA-1 của chứng thư nằm trong provisioning profile.
   Script mặc định chọn theo tên `iPhone Distribution`, có thể không khớp profile.
-- Khóa API và upload key nằm **ngoài repo**. Với Android, `store.env` chứa quyền gọi Play API;
-  `signing.env` riêng lấy từ bản sao lưu khóa chứa đường dẫn keystore và mật khẩu upload.
-  Source `store.env` trước, rồi source `signing.env` để cấu hình chữ ký có hiệu lực.
+- Khóa API và upload key nằm **ngoài repo**, trong kho sao lưu khóa riêng của chủ dự án. Hãy làm theo
+  `kinh-tang-pali/README.md` ở kho đó: `setup.sh` kiểm tra máy, khóa và đăng nhập hai cửa hàng (không phát hành gì),
+  rồi source `release.env` thay cho `store.env` và `signing.env`. Cách này dùng được trên máy mới.
+- Google Play chỉ nhận upload key có SHA-1 bắt đầu bằng `C9:04:F9:33` (bản 1.0.9, ngày 2027-01-01). Khóa thay thế
+  tạo ngày 2026-12-12 (`BA:44:FB:8D`) bị từ chối vì yêu cầu đổi khóa chưa có hiệu lực trên Play. Trước khi tải AAB lên,
+  kiểm tra bằng `keytool -printcert -jarfile <tệp.aab>`.
   Giữ các tệp ở nơi riêng tư với quyền `0600` và thư mục `0700`. Không commit khóa, mật khẩu hay tệp môi trường.
 - `store_asc.py` điền listing, giá (miễn phí), quốc gia, ảnh chụp và nộp duyệt;
   App Privacy không có API, khai trong App Store Connect. `store_play.py` đẩy listing,
